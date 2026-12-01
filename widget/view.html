@@ -46,11 +46,23 @@
 .tpm-dialog .tpm-actions{display:flex;gap:8px;justify-content:flex-end}
 .tpm-btn.primary{background:#2f6fd0;border-color:#4a8cf0}
 .tpm-btn.primary:disabled{opacity:.5;cursor:default}
-.tpm-panel{width:340px;position:sticky;top:8px;max-height:calc(100vh - 24px);overflow-y:auto;background:var(--tpm-card);border:1px solid var(--tpm-line);border-radius:4px;padding:10px}
+.tpm-overlay{position:sticky;top:8px;align-self:flex-start;order:2;width:0;height:0;margin-left:-12px;z-index:15;overflow:visible}   /* margin cancels the flex gap: the overlay takes no room */
+.tpm-panel{position:absolute;right:0;top:0;width:380px;max-height:calc(100vh - 24px);overflow-y:auto;background:var(--tpm-card);border:1px solid var(--tpm-line);border-radius:4px;padding:10px;box-shadow:0 8px 28px rgba(0,0,0,.55)}
 .tpm-panel h4{margin:0 0 4px 0;font-size:14px}
 .tpm-kv{margin-top:8px}.tpm-kv b{display:block;font-size:11px;color:var(--tpm-mute);text-transform:uppercase}
 .tpm-kv pre{margin:2px 0 0;background:#10141a;border-radius:3px;padding:6px;overflow:visible;white-space:pre-wrap;word-break:break-word;font-size:11px;color:var(--tpm-text)}
 .tpm-kv pre.clamp{max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent)}
+.tpm-pbtns{display:flex;gap:6px;align-items:flex-start}
+.tpm-x{background:none;border:0;color:var(--tpm-mute);font-size:20px;line-height:18px;cursor:pointer;padding:0 4px}
+.tpm-x:hover{color:var(--tpm-text)}
+.tpm-btn.active{border-color:var(--tpm-focus);background:#223045}
+.tpm-run{display:flex;gap:6px;align-items:baseline;padding:2px 0}
+.tpm-rdev{font-weight:600;word-break:break-all}
+.tpm-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#6b778a;flex:none}
+.tpm-dot.ok{background:#3fcf7a}.tpm-dot.bad{background:#ff5c5c}.tpm-dot.run{background:#4aa3ff}
+.tpm-hrow{border-top:1px solid #2a3342;padding:8px 0}
+.tpm-htext{margin-bottom:2px}
+.tpm-hrow .tpm-btn{margin-top:6px}
 .tpm-more{background:none;border:0;color:var(--tpm-focus);cursor:pointer;padding:2px 0;font-size:12px}
 .tpm-phead{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
 .tpm-progress{display:flex;align-items:center;gap:10px;margin-bottom:8px;color:var(--tpm-mute)}
@@ -71,6 +83,7 @@
     <button type="button" class="tpm-chip" data-ng-repeat="k in vm.kindList" data-kind="{{ k.kind }}"
             data-ng-class="{on: vm.kinds[k.kind]}" data-ng-click="vm.kinds[k.kind] = !vm.kinds[k.kind]"
             data-testid="tpm-kind-{{ k.kind }}">{{ k.label }}</button>
+    <button type="button" class="tpm-btn" data-ng-class="{active: vm.historyOpen}" data-ng-click="vm.openHistory()" data-testid="tpm-history-btn">Recent changes</button>
     <button type="button" class="tpm-btn" data-ng-if="vm.filtersActive()" data-ng-click="vm.clearFilters()" data-testid="tpm-clear-filters">Clear filters</button>
     <button type="button" class="tpm-btn" data-ng-click="vm.reload()" data-testid="tpm-reload">Refresh</button>
   </div>
@@ -116,7 +129,8 @@
           <button type="button" class="tpm-focusbtn" title="Show only this record and what it relates to" data-ng-click="vm.focusOn(n.id); $event.stopPropagation()" data-testid="tpm-focus-btn">Focus</button>
           <div class="tpm-name">{{ n.name }}</div>
           <div class="tpm-sub" data-ng-if="n.subtitle">{{ n.subtitle }}</div>
-          <div class="tpm-use" data-ng-if="n.kind !== 'profile'">{{ n.uses.count }} device step{{ n.uses.count === 1 ? '' : 's' }}<span data-ng-if="n.kind === 'action'"> &middot; {{ n.profileCount }} profile{{ n.profileCount === 1 ? '' : 's' }}</span></div>
+          <div class="tpm-use" data-ng-if="n.kind === 'profile' && n.runs.runCount" data-testid="tpm-card-runs">{{ n.runs.runCount }} run{{ n.runs.runCount === 1 ? '' : 's' }} on {{ n.runs.deviceCount }} device{{ n.runs.deviceCount === 1 ? '' : 's' }} &middot; last {{ vm.day(n.runs.last) }}</div>
+          <div class="tpm-use" data-ng-if="n.kind !== 'profile'">{{ n.uses.count }} device step{{ n.uses.count === 1 ? '' : 's' }}<span data-ng-if="n.kind === 'action'"> &middot; {{ n.profileCount }} profile{{ n.profileCount === 1 ? '' : 's' }}</span><span data-ng-if="n.uses.last"> &middot; last {{ vm.day(n.uses.last) }}</span></div>
         </div>
         <div class="tpm-skel" data-ng-repeat="i in vm.skeleton" data-ng-if="vm.isLoading(col.kind) && !col.items.length" data-testid="tpm-skel"></div>
         <div class="tpm-empty" data-ng-if="!col.items.length && !vm.isLoading(col.kind)">None</div>
@@ -124,33 +138,70 @@
       </div>
     </div>
 
-    <div class="tpm-panel" data-ng-if="vm.selectedNode()" data-testid="tpm-detail">
-      <div class="tpm-phead">
-        <div>
-          <h4 data-testid="tpm-detail-name">{{ vm.selectedNode().name }}</h4>
-          <div class="tpm-sub">{{ vm.kindLabel(vm.selectedNode().kind) }}<span data-ng-if="vm.selectedNode().subtitle"> &middot; {{ vm.selectedNode().subtitle }}</span></div>
+    <div class="tpm-overlay" data-ng-if="vm.selectedNode() || vm.historyOpen">
+      <div class="tpm-panel" data-ng-if="vm.selectedNode()" data-testid="tpm-detail">
+        <div class="tpm-phead">
+          <div>
+            <h4 data-testid="tpm-detail-name">{{ vm.selectedNode().name }}</h4>
+            <div class="tpm-sub">{{ vm.kindLabel(vm.selectedNode().kind) }}<span data-ng-if="vm.selectedNode().subtitle"> &middot; {{ vm.selectedNode().subtitle }}</span></div>
+          </div>
+          <div class="tpm-pbtns">
+            <button type="button" class="tpm-btn" data-ng-click="vm.openRecord(vm.selectedNode())" data-testid="tpm-open">Open record</button>
+            <button type="button" class="tpm-x" data-ng-click="vm.closeDetail()" aria-label="Close" data-testid="tpm-detail-close">&times;</button>
+          </div>
         </div>
-        <button type="button" class="tpm-btn" data-ng-click="vm.openRecord(vm.selectedNode())" data-testid="tpm-open">Open record</button>
+        <div class="tpm-kv" data-ng-if="vm.selectedNode().kind !== 'profile'" data-testid="tpm-usage">
+          <b>Usage</b>
+          <span data-ng-if="vm.isLoading('action') || vm.isLoading('usage')">Counting...</span>
+          Used by {{ vm.selectedNode().uses.count }} device step{{ vm.selectedNode().uses.count === 1 ? '' : 's' }}<br />
+          First used {{ vm.fmt(vm.selectedNode().uses.first) }}<br />
+          Last used {{ vm.fmt(vm.selectedNode().uses.last) }}
+        </div>
+        <div class="tpm-kv" data-ng-if="vm.selectedNode().kind === 'action' || vm.selectedNode().kind === 'profile'" data-testid="tpm-runs">
+          <b>Recent runs</b>
+          <span class="tpm-sub" data-ng-if="vm.isLoading('runs')"><span class="tpm-spin"></span> Loading run history...</span>
+          <span class="tpm-sub" data-ng-if="!vm.isLoading('runs') && !vm.hasRuns(vm.selectedNode())" data-testid="tpm-runs-none">{{ vm.selectedNode().kind === 'profile' ? 'No run matched this profile\'s step list.' : 'No device has run this action.' }}</span>
+          <div class="tpm-run" data-ng-repeat="r in vm.runsShown(vm.selectedNode())" data-testid="tpm-run">
+            <i class="tpm-dot {{ vm.statusClass(r.status) }}" title="{{ r.status }}"></i>
+            <span class="tpm-rdev">{{ r.device }}</span>
+            <span class="tpm-sub">{{ r.status }} &middot; {{ vm.fmt(r.time) }}</span>
+          </div>
+          <button type="button" class="tpm-more" data-ng-if="vm.selectedNode().runs.runCount > 8" data-ng-click="vm.toggleRuns(vm.selectedNode())" data-testid="tpm-runs-more">{{ vm.runsAll[vm.selectedNode().id] ? 'Show fewer' : 'Show all ' + vm.selectedNode().runs.runCount }}</button>
+          <div class="tpm-sub" data-ng-if="vm.selectedNode().kind === 'profile' && !vm.isLoading('runs')" data-testid="tpm-runs-note">Matched by step list: {{ vm.model.runTotals.attributed }} of {{ vm.model.runTotals.runs }} device runs could be tied to a profile. Runs of an edited profile may be missing.</div>
+          <div class="tpm-sub" data-ng-if="vm.runsTruncated" data-testid="tpm-runs-truncated">Only the newest run records were read.</div>
+        </div>
+        <div class="tpm-kv" data-ng-if="vm.detailOf(vm.selectedNode().id).state === 'loading'" data-testid="tpm-detail-loading"><span class="tpm-spin"></span> Loading details...</div>
+        <div class="tpm-kv" data-ng-if="vm.detailOf(vm.selectedNode().id).state === 'error'" data-testid="tpm-detail-error">Could not load the details.</div>
+        <div class="tpm-kv" data-ng-repeat="f in vm.detailOf(vm.selectedNode().id).fields" data-testid="tpm-field">
+          <b>{{ f.label }}</b>
+          <pre data-ng-if="f.long" data-ng-class="{clamp: vm.isLong(f.value) && !vm.isExpanded(vm.selectedNode().id, f.key)}">{{ f.value }}</pre>
+          <button type="button" class="tpm-more" data-ng-if="f.long && vm.isLong(f.value)" data-ng-click="vm.toggle(vm.selectedNode().id, f.key)" data-testid="tpm-more">{{ vm.isExpanded(vm.selectedNode().id, f.key) ? 'Show less' : 'Show all' }}</button>
+          <span data-ng-if="!f.long">{{ f.value }}</span>
+        </div>
+        <div class="tpm-kv">
+          <b>Related</b>
+          <button type="button" class="tpm-rel" data-ng-repeat="o in vm.related(vm.selectedNode().id)" data-ng-click="vm.focusOn(o.id)" data-testid="tpm-related">{{ vm.kindLabel(o.kind) }}: {{ o.name }}</button>
+          <span class="tpm-sub" data-ng-if="!vm.related(vm.selectedNode().id).length">Nothing related.</span>
+        </div>
       </div>
-      <div class="tpm-kv" data-ng-if="vm.selectedNode().kind !== 'profile'" data-testid="tpm-usage">
-        <b>Usage</b>
-        <span data-ng-if="vm.isLoading('action') || vm.isLoading('usage')">Counting...</span>
-        Used by {{ vm.selectedNode().uses.count }} device step{{ vm.selectedNode().uses.count === 1 ? '' : 's' }}<br />
-        First used {{ vm.fmt(vm.selectedNode().uses.first) }}<br />
-        Last used {{ vm.fmt(vm.selectedNode().uses.last) }}
-      </div>
-      <div class="tpm-kv" data-ng-if="vm.detailOf(vm.selectedNode().id).state === 'loading'" data-testid="tpm-detail-loading"><span class="tpm-spin"></span> Loading details...</div>
-      <div class="tpm-kv" data-ng-if="vm.detailOf(vm.selectedNode().id).state === 'error'" data-testid="tpm-detail-error">Could not load the details.</div>
-      <div class="tpm-kv" data-ng-repeat="f in vm.detailOf(vm.selectedNode().id).fields" data-testid="tpm-field">
-        <b>{{ f.label }}</b>
-        <pre data-ng-if="f.long" data-ng-class="{clamp: vm.isLong(f.value) && !vm.isExpanded(vm.selectedNode().id, f.key)}">{{ f.value }}</pre>
-        <button type="button" class="tpm-more" data-ng-if="f.long && vm.isLong(f.value)" data-ng-click="vm.toggle(vm.selectedNode().id, f.key)" data-testid="tpm-more">{{ vm.isExpanded(vm.selectedNode().id, f.key) ? 'Show less' : 'Show all' }}</button>
-        <span data-ng-if="!f.long">{{ f.value }}</span>
-      </div>
-      <div class="tpm-kv">
-        <b>Related</b>
-        <button type="button" class="tpm-rel" data-ng-repeat="o in vm.related(vm.selectedNode().id)" data-ng-click="vm.focusOn(o.id)" data-testid="tpm-related">{{ vm.kindLabel(o.kind) }}: {{ o.name }}</button>
-        <span class="tpm-sub" data-ng-if="!vm.related(vm.selectedNode().id).length">Nothing related.</span>
+
+      <div class="tpm-panel" data-ng-if="vm.historyOpen" data-testid="tpm-history">
+        <div class="tpm-phead">
+          <div>
+            <h4>Recent changes</h4>
+            <div class="tpm-sub">Links and steps changed in the last 30 days, from the audit log</div>
+          </div>
+          <button type="button" class="tpm-x" data-ng-click="vm.closeHistory()" aria-label="Close" data-testid="tpm-history-close">&times;</button>
+        </div>
+        <div class="tpm-kv" data-ng-if="vm.history.state === 'loading'" data-testid="tpm-history-loading"><span class="tpm-spin"></span> Reading the audit log...</div>
+        <div class="tpm-kv" data-ng-if="vm.history.state === 'error'" data-testid="tpm-history-error">{{ vm.history.error }}</div>
+        <div class="tpm-kv" data-ng-if="vm.history.state === 'ready' && !vm.history.items.length" data-testid="tpm-history-empty">Nothing changed in the last 30 days.</div>
+        <div class="tpm-hrow" data-ng-repeat="it in vm.history.items track by it.key" data-testid="tpm-history-item">
+          <div class="tpm-htext">{{ vm.historyText(it) }}</div>
+          <div class="tpm-sub">{{ vm.fmt(it.time) }}<span data-ng-if="it.user"> &middot; {{ it.user }}</span></div>
+          <button type="button" class="tpm-btn" data-ng-if="it.undo" data-ng-click="vm.undo(it)" data-testid="tpm-undo">{{ vm.undoLabel(it) }}</button>
+          <div class="tpm-sub" data-ng-if="!it.undo && it.note" data-testid="tpm-history-note">{{ it.note }}</div>
+        </div>
       </div>
     </div>
   </div>

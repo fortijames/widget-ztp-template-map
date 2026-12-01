@@ -31,10 +31,21 @@ function boot(opts) {
       { "@id": A("a1"), name: "Act", ztpfMetadataSources: [{ "@id": S("s1") }] }]);
     list(/\/api\/query\/ztpf_automation_profiles\?/, [{ "@id": P("p1"), name: "Prof" }]);
     list(/\/api\/query\/ztpf_automation_profile_steps/, [
-      { ztpfAutomationActions: { "@id": A("a1") }, ztpfAutomationProfiles: { "@id": P("p1") } }]);
+      { "@id": "/api/3/ztpf_automation_profile_steps/ps1", name: "Step", stepSequence: 1,
+        ztpfAutomationActions: { "@id": A("a1") }, ztpfAutomationProfiles: { "@id": P("p1") } }]);
+    const isRuns = (body) => String(body).indexOf("ztpfRunGroups.name") >= 0;
+    $httpBackend.whenPOST(/\/api\/query\/ztpf_device_automation_steps/, isRuns).respond({ "hydra:member": [
+      { grp: "g1", dev: "dev1", n: 1, name: "Step", st: "Complete", action: "a1", t: "2026-02-01 00:00:00" }] });
     if (opts.usageFails) $httpBackend.whenPOST(/\/api\/query\/ztpf_device_automation_steps/).respond(500, { message: "boom" });
     else list(/\/api\/query\/ztpf_device_automation_steps/, [
       { action: "a1", n: 3, first: "2026-01-01 00:00:00", last: "2026-02-01 00:00:00" }]);
+    // the audit log, three calls: Link, Unlink, Create
+    const audit = opts.audit || {};
+    if (opts.auditFails) $httpBackend.whenPOST("/api/gateway/audit/activities").respond(500, { message: "audit down" });
+    $httpBackend.whenPOST("/api/gateway/audit/activities", (b) => JSON.parse(b).operation === "Link").respond({ content: audit.link || [] });
+    $httpBackend.whenPOST("/api/gateway/audit/activities", (b) => JSON.parse(b).operation === "Unlink").respond({ content: audit.unlink || [] });
+    $httpBackend.whenPOST("/api/gateway/audit/activities", (b) => JSON.parse(b).operation === "Create").respond({ content: audit.create || [] });
+    $httpBackend.whenDELETE(/\/api\/3\/ztpf_automation_profile_steps\//).respond({});
     // one full record, read when a box is opened
     $httpBackend.whenGET(T("t1")).respond({ "@id": T("t1"), name: "Tpl", script: "{{ data.x }}", exampleJinjaVars: { data: {} } });
     $httpBackend.whenGET(A("a1")).respond({ "@id": A("a1"), name: "Act", script: "go()" });
@@ -89,8 +100,8 @@ describe("ztpTemplateMap view controller", () => {
     vm.drop(T("t1"));
     $httpBackend.verifyNoOutstandingRequest();   // a drop alone writes nothing
     vm.confirm();
-    // the reload after the write
-    $httpBackend.flush(1);
+    // the live read of the record's links, the write, then the reload
+    $httpBackend.flush();
     expect(sent).toEqual({ ztpfMetadataSources: [S("s2"), S("s1")] });
   });
 
@@ -187,7 +198,7 @@ describe("ztpTemplateMap view controller", () => {
     const { vm } = boot({ noFlush: true });
     expect(vm.loadingAny()).toBe(true);
     expect(vm.progress.done).toBe(0);
-    expect(vm.progress.total).toBe(6);
+    expect(vm.progress.total).toBe(7);
     ["source", "template", "action", "profile"].forEach((k) => expect(vm.isLoading(k)).toBe(true));
     expect(vm.loadingLabel).toContain("actions");
   });
@@ -203,7 +214,7 @@ describe("ztpTemplateMap view controller", () => {
     expect(filled).toBeGreaterThan(0);
     expect(filled).toBeLessThan(4);
     $httpBackend.flush();
-    expect(vm.progress.done).toBe(6);
+    expect(vm.progress.done).toBe(7);
     expect(vm.loadingAny()).toBe(false);
     expect(vm.loadingLabel).toBe("");
     expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 1, 1]);
@@ -211,7 +222,7 @@ describe("ztpTemplateMap view controller", () => {
 
   test("a dataset that fails is reported and the rest of the board still loads", () => {
     const { vm } = boot({ usageFails: true });
-    expect(vm.progress.errors).toHaveLength(1);
+    expect(vm.progress.errors).toHaveLength(1);                  // runs use the other body: they loaded
     expect(vm.progress.errors[0]).toMatch(/usage.*boom/);
     expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 1, 1]);
     expect(vm.model.nodes[A("a1")].uses.count).toBe(0);
@@ -278,5 +289,95 @@ describe("ztpTemplateMap view controller", () => {
     vm.clearFilters();
     $scope.$digest();
     expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 1, 1]);
+  });
+
+  test("a drop writes from the record's links as they are NOW, not as the board last loaded them", () => {
+    const { vm, $httpBackend } = boot();
+    let readBody, sent;
+    $httpBackend.expectPOST(/\/api\/query\/ztpf_templates/, (b) => { readBody = JSON.parse(b); return true; })
+      .respond({ "hydra:member": [{ ztpfMetadataSources: [{ "@id": S("s2") }, { "@id": S("fresh") }] }] });
+    $httpBackend.expectPUT(T("t1"), (b) => { sent = JSON.parse(b); return true; }).respond({});
+    vm.dragStart(S("s1")); vm.drop(T("t1")); vm.confirm();
+    $httpBackend.flush();
+    expect(readBody.filters).toEqual([{ field: "uuid", operator: "eq", value: "t1" }]);
+    expect(sent.ztpfMetadataSources).toEqual([S("s2"), S("fresh"), S("s1")]);    // the link made elsewhere is kept
+  });
+
+  test("run history reaches the cards: a profile and an action", () => {
+    const { vm } = boot();
+    expect(vm.model.nodes[A("a1")].runs.runCount).toBe(1);
+    expect(vm.model.nodes[P("p1")].runs.runCount).toBe(1);        // its one step list matches the run
+    expect(vm.hasRuns(vm.model.nodes[P("p1")])).toBe(true);
+    expect(vm.statusClass("Complete")).toBe("ok");
+    expect(vm.statusClass("Fail")).toBe("bad");
+    expect(vm.statusClass("Running")).toBe("run");
+  });
+
+  test("opening the history reads the audit log and lists the changes; opening a box closes it", () => {
+    const link = { id: 1, operation: "Link", entityType: "ztpf_metadata_sources", entityUuid: "s2", displayName: "Src2", user: "CS Admin",
+      transactionDate: 1790000000000, linkEntityDetails: { iri: T("t1"), type: "ztpf_templates", displayName: "Tpl" } };
+    const { vm, $httpBackend } = boot({ audit: { link: [link] } });
+    vm.openHistory();
+    expect(vm.history.state).toBe("loading");
+    $httpBackend.flush();
+    expect(vm.history.state).toBe("ready");
+    expect(vm.history.items).toHaveLength(1);
+    expect(vm.historyText(vm.history.items[0])).toBe("Linked data source Src2 to template Tpl");
+    expect(vm.history.items[0].undo).toBe("unlink");                // t1 is linked to s2 in the model
+    vm.select(T("t1"));
+    expect(vm.historyOpen).toBe(false);
+  });
+
+  test("undoing a link asks first, then removes just that source from the live list", () => {
+    const link = { id: 1, operation: "Link", entityType: "ztpf_metadata_sources", entityUuid: "s2", displayName: "Src2", user: "CS Admin",
+      transactionDate: 1790000000000, linkEntityDetails: { iri: T("t1"), type: "ztpf_templates", displayName: "Tpl" } };
+    const { vm, $httpBackend } = boot({ audit: { link: [link] } });
+    vm.openHistory(); $httpBackend.flush();
+    vm.undo(vm.history.items[0]);
+    expect(vm.pending.title).toBe("Remove Src2 from Tpl?");
+    expect(vm.pending.yes).toBe("Unlink");
+    $httpBackend.verifyNoOutstandingRequest();                       // asking writes nothing
+    let sent;
+    $httpBackend.expectPOST(/\/api\/query\/ztpf_templates/).respond({ "hydra:member": [{ ztpfMetadataSources: [{ "@id": S("s2") }, { "@id": S("keep") }] }] });
+    $httpBackend.expectPUT(T("t1"), (b) => { sent = JSON.parse(b); return true; }).respond({});
+    vm.confirm();
+    $httpBackend.flush();
+    expect(sent).toEqual({ ztpfMetadataSources: [S("keep")] });
+    expect(vm.notice.text).toBe("Unlinked Src2 from Tpl.");
+  });
+
+  test("undoing a step addition deletes that step after a confirmation", () => {
+    const row = { id: 9, operation: "Create", entityType: "ztpf_automation_profile_steps", entityUuid: "ps1", user: "CS Admin",
+      transactionDate: 1790000000000, data: { "@id": "/api/3/ztpf_automation_profile_steps/ps1", Name: "Step", "Step Number": 1, "Automation Action": "Act", "Automation Profile": "Prof" } };
+    const { vm, $httpBackend } = boot({ audit: { create: [row] } });
+    vm.openHistory(); $httpBackend.flush();
+    const it = vm.history.items[0];
+    expect(it.undo).toBe("delete");
+    vm.undo(it);
+    expect(vm.pending.title).toBe("Delete step 1 from Prof?");
+    expect(vm.pending.detail).toContain("a gap is left");
+    $httpBackend.expectDELETE("/api/3/ztpf_automation_profile_steps/ps1").respond({});
+    vm.confirm();
+    $httpBackend.flush();
+    expect(vm.notice.text).toBe("Deleted step \"Step\" from Prof.");
+  });
+
+  test("an audit log that cannot be read is reported", () => {
+    const { vm, $httpBackend } = boot({ auditFails: true });
+    vm.openHistory(); $httpBackend.flush();
+    expect(vm.history.state).toBe("error");
+    expect(vm.history.error).toBe("audit down");
+  });
+
+  test("Escape backs out one layer at a time: the confirmation, then the history, then the card", () => {
+    const { vm, $scope } = boot();
+    const esc = () => window.document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+    vm.select(T("t1"));
+    vm.pending = { op: "link", plan: {}, title: "x", detail: "", yes: "y" };
+    esc(); expect(vm.pending).toBe(null);          expect(vm.selected).toBe(T("t1"));
+    esc(); expect(vm.selected).toBe(null);
+    vm.historyOpen = true;
+    esc(); expect(vm.historyOpen).toBe(false);
+    $scope.$destroy();
   });
 });

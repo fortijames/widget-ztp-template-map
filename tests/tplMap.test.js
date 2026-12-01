@@ -226,3 +226,144 @@ describe("tplMap.canDrag", () => {
     expect(tm.canDrag("profile")).toBe(false);
   });
 });
+
+// ---- run history ------------------------------------------------------------------------------
+const UTC = (t) => Date.parse(t.replace(" ", "T") + "Z") / 1000;
+const run = (grp, dev, n, name, st, action, t) => ({ grp, dev, n, name, st, action, t });
+function runModel(extraProfiles) {
+  return tm.build({
+    sources: [], templates: [],
+    actions: [{ "@id": A("A1"), name: "Prerun action" }, { "@id": A("A2"), name: "Upgrade action" }],
+    profiles: [{ "@id": P("P"), name: "Upgrade profile" }, { "@id": P("Q"), name: "Other profile" }].concat(extraProfiles || []),
+    profileSteps: [
+      { name: "Prerun", stepSequence: 1, ztpfAutomationActions: { "@id": A("A1") }, ztpfAutomationProfiles: { "@id": P("P") } },
+      { name: "Upgrade", stepSequence: 2, ztpfAutomationActions: { "@id": A("A2") }, ztpfAutomationProfiles: { "@id": P("P") } },
+      { name: "Other", stepSequence: 1, ztpfAutomationActions: { "@id": A("A1") }, ztpfAutomationProfiles: { "@id": P("Q") } },
+    ].concat((extraProfiles || []).map((p2) => ({ name: "Other", stepSequence: 1, ztpfAutomationActions: { "@id": A("A1") }, ztpfAutomationProfiles: { "@id": p2["@id"] } }))),
+    runs: [
+      run("g1", "d1", 1, "Prerun", "Complete", "A1", "2026-01-02 00:00:00"),
+      run("g1", "d1", 2, "Upgrade", "Fail", "A2", "2026-01-02 00:10:00"),
+      run("g2", "d2", 1, "Prerun", "Complete", "A1", "2026-01-03 00:00:00"),
+      run("g2", "d2", 2, "Upgrade", "Complete", "A2", "2026-01-03 00:10:00"),
+      run("g3", "d1", 1, "Odd step", "Complete", "A1", "2026-01-04 00:00:00"),
+      run("g4", "d3", 1, "Other", "Complete", "A1", "2026-01-05 00:00:00"),
+    ],
+  });
+}
+
+describe("tplMap run history", () => {
+  test("an action's runs are exact: one per device and run group, newest first", () => {
+    const a = runModel().nodes[A("A1")].runs;
+    expect(a.runCount).toBe(4);                       // g1d1, g2d2, g3d1, g4d3
+    expect(a.deviceCount).toBe(3);                    // d1, d2, d3
+    expect(a.list.map((r) => r.group)).toEqual(["g4", "g3", "g2", "g1"]);
+    expect(a.last).toBe(UTC("2026-01-05 00:00:00"));
+    expect(a.first).toBe(UTC("2026-01-02 00:00:00"));
+  });
+
+  test("a profile gets the runs whose step names, in order, equal its own", () => {
+    const m = runModel();
+    const p = m.nodes[P("P")].runs;
+    expect(p.runCount).toBe(2);
+    expect(p.deviceCount).toBe(2);
+    expect(p.list.map((r) => r.device)).toEqual(["d2", "d1"]);       // newest first
+    expect(m.nodes[P("Q")].runs.list.map((r) => r.device)).toEqual(["d3"]);
+  });
+
+  test("a run's status is the worst of its steps; its time is the latest step", () => {
+    const [newer, older] = runModel().nodes[P("P")].runs.list;
+    expect(newer.status).toBe("Complete");
+    expect(newer.time).toBe(UTC("2026-01-03 00:10:00"));
+    expect(older.status).toBe("Fail");                                // Complete + Fail -> Fail
+    expect(older.time).toBe(UTC("2026-01-02 00:10:00"));
+  });
+
+  test("a run that matches no profile is attributed to none, and the totals say so", () => {
+    const m = runModel();
+    expect(m.runTotals).toEqual({ runs: 4, attributed: 3 });          // g3d1 ("Odd step") matches nobody
+  });
+
+  test("a run that fits two profiles is attributed to neither: missing beats wrong", () => {
+    const m = runModel([{ "@id": P("R"), name: "Twin of Other" }]);   // R has the same step list as Q
+    expect(m.nodes[P("Q")].runs.runCount).toBe(0);
+    expect(m.nodes[P("R")].runs.runCount).toBe(0);
+    expect(m.nodes[P("P")].runs.runCount).toBe(2);                    // P is unaffected
+  });
+
+  test("nothing to report is an empty history, not an error", () => {
+    const m = tm.build({ profiles: [{ "@id": P("P"), name: "P" }] });
+    expect(m.nodes[P("P")].runs).toEqual({ list: [], runCount: 0, deviceCount: 0, last: null, first: null });
+  });
+});
+
+// ---- recent changes (audit log) ---------------------------------------------------------------
+describe("tplMap.historyItems", () => {
+  const m = tm.build(Object.assign(raw(), {
+    profileSteps: raw().profileSteps.concat([{ "@id": "/api/3/ztpf_automation_profile_steps/live", name: "X", stepSequence: 9,
+      ztpfAutomationActions: { "@id": A("a1") }, ztpfAutomationProfiles: { "@id": P("p1") } }]),
+  }));
+  const link = (id, op, src, tgt, tkind, ms, extra) => Object.assign({
+    id, operation: op, entityType: "ztpf_metadata_sources", entityUuid: src, displayName: "src " + src, user: "CS Admin",
+    transactionDate: ms, linkEntityDetails: { iri: tgt, type: tkind, displayName: "tgt" },
+  }, extra);
+  const TPL = "ztpf_templates", ACT = "ztpf_automation_actions";
+
+  test("a link that still exists can be undone by unlinking; a removed one by linking again", () => {
+    const items = tm.historyItems(m, [
+      link(1, "Link", "s1", T("t1"), TPL, 2000000),       // s1-t1 is linked in the model
+      link(2, "Unlink", "s2", T("t1"), TPL, 1000000),     // s2-t1 is not
+    ]);
+    expect(items.map((i) => [i.op, i.undo])).toEqual([["Link", "unlink"], ["Unlink", "relink"]]);
+  });
+
+  test("an event whose result no longer holds cannot be undone, and says why", () => {
+    const [it] = tm.historyItems(m, [link(1, "Link", "s2", T("t1"), TPL, 1000000)]);   // linked then, not now
+    expect(it.undo).toBe(null);
+    expect(it.note).toBe("Changed since");
+  });
+
+  test("only the newest event for a pair is undoable; older ones are marked superseded", () => {
+    const items = tm.historyItems(m, [
+      link(1, "Link", "s1", T("t1"), TPL, 1000000),
+      link(2, "Unlink", "s1", T("t1"), TPL, 2000000),     // newest; but the pair is linked in the model
+    ]);
+    expect(items.map((i) => i.note)).toEqual(["Changed since", "Changed again since"]);
+    expect(items.every((i) => i.undo === null)).toBe(true);
+  });
+
+  test("a deleted record is reported, not offered for undo", () => {
+    const [it] = tm.historyItems(m, [link(1, "Link", "s1", T("gone"), TPL, 1000000)]);
+    expect(it.undo).toBe(null);
+    expect(it.note).toBe("A record was deleted");
+  });
+
+  test("the audit log's second copy of each change (the other side) and unrelated records are dropped", () => {
+    const items = tm.historyItems(m, [
+      link(1, "Link", "s1", A("a1"), ACT, 1000000),
+      { id: 2, operation: "Link", entityType: "ztpf_templates", entityUuid: "t1", displayName: "t",
+        transactionDate: 1000000, linkEntityDetails: { iri: S("s1"), type: "ztpf_metadata_sources", displayName: "s" } },
+      { id: 3, operation: "Link", entityType: "ztpf_metadata_sources", entityUuid: "s1", transactionDate: 1000000,
+        linkEntityDetails: { iri: "/api/3/ztpf_devices/x", type: "ztpf_devices", displayName: "d" } },
+    ]);
+    expect(items).toHaveLength(1);
+    expect(items[0].target.kind).toBe("action");
+  });
+
+  test("a created profile step can be undone by deleting it, while it exists", () => {
+    const row = (id, iri) => ({ id, operation: "Create", entityType: "ztpf_automation_profile_steps", entityUuid: iri.split("/").pop(),
+      user: "CS Admin", transactionDate: 5000000,
+      data: { "@id": iri, Name: "Upgrade", "Step Number": 3, "Automation Action": "Act", "Automation Profile": "Prof" } });
+    const [live] = tm.historyItems(m, [row(1, "/api/3/ztpf_automation_profile_steps/live")]);
+    expect(live.undo).toBe("delete");
+    expect(live.step).toEqual({ id: "/api/3/ztpf_automation_profile_steps/live", name: "Upgrade", number: 3, action: "Act", profile: "Prof" });
+    const [gone] = tm.historyItems(m, [row(2, "/api/3/ztpf_automation_profile_steps/removed")]);
+    expect(gone.undo).toBe(null);
+    expect(gone.note).toBe("Step no longer exists");
+  });
+
+  test("newest first, and capped", () => {
+    const rows = [1, 2, 3, 4].map((i) => link(i, "Link", "s1", T("t1"), TPL, i * 1000000));
+    expect(tm.historyItems(m, rows).map((i) => i.key)).toEqual([4, 3, 2, 1]);
+    expect(tm.historyItems(m, rows, 2)).toHaveLength(2);
+  });
+});

@@ -187,6 +187,77 @@
       if (l && (a.uses.last == null || l > a.uses.last)) a.uses.last = l;
     });
 
+    // ---- run history -------------------------------------------------------------------------
+    // raw.runs: one row per device step, {grp, dev, n, name, st, t, action}, from an aggregate over
+    // ztpf_device_automation_steps. A "run" here is one run group on one device.
+    //   action  exact: the device step names the action.
+    //   profile inferred: nothing on a run or a step names the profile, so a run is attributed to a
+    //           profile when the device's step names, in step order, equal that profile's step names.
+    //           A run whose steps match no profile (an edited profile, steps added one by one) or match
+    //           more than one is not attributed: better missing than wrong.
+    var STATUS_ORDER = ["Fail", "Running", "Input Needed", "Queued", "Ready", "Cancel", "Complete"];
+    function rollup(statuses) {
+      for (var i = 0; i < STATUS_ORDER.length; i++) if (statuses.indexOf(STATUS_ORDER[i]) >= 0) return STATUS_ORDER[i];
+      return statuses[0] || "";
+    }
+    function emptyRuns() { return { list: [], runCount: 0, deviceCount: 0, last: null, first: null }; }
+    Object.keys(nodes).forEach(function (id) { nodes[id].runs = emptyRuns(); });
+
+    var runMap = {};
+    asList(raw.runs).forEach(function (r) {
+      if (!r.grp || !r.dev) return;
+      var k = r.grp + "\u0001" + r.dev;
+      (runMap[k] = runMap[k] || { group: r.grp, device: r.dev, steps: [] }).steps.push(r);
+    });
+    var profileSig = {};   // signature -> [profile ids]
+    var stepsByProfile = {};
+    asList(raw.profileSteps).forEach(function (st) {
+      var pid = iriOf(st.ztpfAutomationProfiles);
+      if (!pid || !nodes[pid]) return;
+      (stepsByProfile[pid] = stepsByProfile[pid] || []).push(st);
+    });
+    Object.keys(stepsByProfile).forEach(function (pid) {
+      var sig = stepsByProfile[pid].slice().sort(function (a, b) { return a.stepSequence - b.stepSequence; })
+        .map(function (st) { return st.name; }).join("\u0001");
+      (profileSig[sig] = profileSig[sig] || []).push(pid);
+    });
+    function finishRuns(n, list) {
+      list.sort(function (a, b) { return (b.time || 0) - (a.time || 0); });
+      var devs = {};
+      list.forEach(function (r) { devs[r.device] = true; });
+      n.runs = {
+        list: list, runCount: list.length, deviceCount: Object.keys(devs).length,
+        last: list.length ? list[0].time : null,
+        first: list.reduce(function (m, r) { return r.time && (m == null || r.time < m) ? r.time : m; }, null),
+      };
+    }
+    var perAction = {}, perProfile = {};
+    Object.keys(runMap).forEach(function (k) {
+      var run = runMap[k];
+      var ordered = run.steps.slice().sort(function (a, b) { return a.n - b.n; });
+      function entry(steps) {
+        var times = steps.map(function (s) { return ts(s.t); }).filter(Boolean);
+        return { device: run.device, group: run.group, status: rollup(steps.map(function (s) { return s.st; })),
+                 time: times.length ? Math.max.apply(null, times) : null, steps: steps.length };
+      }
+      var byAction = {};
+      ordered.forEach(function (s) { if (s.action) (byAction[s.action] = byAction[s.action] || []).push(s); });
+      Object.keys(byAction).forEach(function (u) {
+        var id = MODULE_IRI.action + u;
+        if (nodes[id]) (perAction[id] = perAction[id] || []).push(entry(byAction[u]));
+      });
+      var sig = ordered.map(function (s) { return s.name; }).join("\u0001");
+      var hit = profileSig[sig];
+      if (hit && hit.length === 1) (perProfile[hit[0]] = perProfile[hit[0]] || []).push(entry(ordered));
+    });
+    Object.keys(perAction).forEach(function (id) { finishRuns(nodes[id], perAction[id]); });
+    Object.keys(perProfile).forEach(function (id) { finishRuns(nodes[id], perProfile[id]); });
+    var stepIds = {};
+    asList(raw.profileSteps).forEach(function (st) { var i = iriOf(st); if (i) stepIds[i] = true; });
+    var attributed = 0;
+    Object.keys(perProfile).forEach(function (id) { attributed += perProfile[id].length; });
+    var runTotals = { runs: Object.keys(runMap).length, attributed: attributed };
+
     var adj = {};
     Object.keys(nodes).forEach(function (id) { adj[id] = []; });
     edges.forEach(function (e) { adj[e.a].push(e.b); adj[e.b].push(e.a); });
@@ -218,7 +289,7 @@
       }
     });
 
-    return { nodes: nodes, order: order, edges: edges, adj: adj };
+    return { nodes: nodes, order: order, edges: edges, adj: adj, runTotals: runTotals, stepIds: stepIds };
   }
 
   // Focus on one record: its whole chain along the pipeline, not just its direct links.
@@ -295,6 +366,56 @@
     return { error: "Drag an action onto a profile, or a data source onto a template or action." };
   }
 
+  // ---- recent changes (from the platform audit log) ---------------------------------------------
+  // rows: audit records, {operation, entityType, entityUuid, displayName, linkEntityDetails, data,
+  //       user, transactionDate (ms), id}. Two kinds of drag leave a trace:
+  //   link   a data source linked to / unlinked from a template or action. The audit log writes each
+  //          change twice (once per side); only the data-source side is kept.
+  //   step   a profile step created (the add-step playbook). Undo deletes it, if it still exists.
+  // Only the latest event for a source/target pair can be undone, and only when the board still shows
+  // the state that event produced; anything else is marked as already changed.
+  var LINK_TARGETS = { ztpf_templates: "template", ztpf_automation_actions: "action" };
+  function historyItems(model, rows, limit) {
+    var items = [];
+    var latest = {};
+    asList(rows).forEach(function (r) {
+      var when = Math.floor((Number(r.transactionDate) || 0) / 1000);
+      if (r.entityType === "ztpf_metadata_sources" && (r.operation === "Link" || r.operation === "Unlink")) {
+        var det = r.linkEntityDetails || {};
+        var tkind = LINK_TARGETS[det.type];
+        if (!tkind || !det.iri) return;
+        var sid = "/api/3/ztpf_metadata_sources/" + r.entityUuid;
+        var it = { type: "link", key: r.id, time: when, user: r.user || "", op: r.operation,
+                   source: { id: sid, name: r.displayName || "" },
+                   target: { id: det.iri, kind: tkind, name: det.displayName || "" },
+                   undo: null, note: "" };
+        items.push(it);
+        var pk = sid + "|" + det.iri;
+        if (!latest[pk] || it.time > latest[pk].time || (it.time === latest[pk].time && it.key > latest[pk].key)) latest[pk] = it;
+      } else if (r.entityType === "ztpf_automation_profile_steps" && r.operation === "Create") {
+        var d = r.data || {};
+        var iri = d["@id"] || ("/api/3/ztpf_automation_profile_steps/" + r.entityUuid);
+        var exists = !!(model && model.stepIds && model.stepIds[iri]);
+        items.push({ type: "step", key: r.id, time: when, user: r.user || "", op: "Create",
+                     step: { id: iri, name: d.Name || "", number: d["Step Number"], action: d["Automation Action"] || "",
+                             profile: d["Automation Profile"] || "" },
+                     undo: exists ? "delete" : null, note: exists ? "" : "Step no longer exists" });
+      }
+    });
+    items.forEach(function (it) {
+      if (it.type !== "link") return;
+      var s = model && model.nodes[it.source.id], t = model && model.nodes[it.target.id];
+      if (!s || !t) { it.note = "A record was deleted"; return; }
+      if (latest[it.source.id + "|" + it.target.id] !== it) { it.note = "Changed again since"; return; }
+      var linked = model.adj[it.source.id].indexOf(it.target.id) >= 0;
+      if (it.op === "Link" && linked) it.undo = "unlink";
+      else if (it.op === "Unlink" && !linked) it.undo = "relink";
+      else it.note = "Changed since";
+    });
+    items.sort(function (a, b) { return b.time - a.time || String(b.key).localeCompare(String(a.key)); });
+    return limit ? items.slice(0, limit) : items;
+  }
+
   function formatTime(sec) {
     if (!sec) return "never";
     var d = new Date(sec * 1000);
@@ -304,7 +425,7 @@
 
   return {
     MODULES: MODULES, KINDS: KINDS, KIND_LABEL: KIND_LABEL,
-    canDrag: canDrag,
+    canDrag: canDrag, historyItems: historyItems,
     build: build, focusSet: focusSet, visibleIds: visibleIds,
     dropPlan: dropPlan, formatTime: formatTime, iriOf: iriOf, toSeconds: ts,
     fieldsFor: function (kind, rec) { return BUILDERS[kind](rec || {}).fields; },

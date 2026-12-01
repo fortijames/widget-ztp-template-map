@@ -84,8 +84,9 @@
       columns: [],               // [{kind,label,items:[node]}]
       lines: [],                 // [{key,x1,y1,x2,y2,hot}]
       visible: {},
+      runsTruncated: false,
+      historyOpen: false,
     };
-    var raw = {};                // raw records, keyed by IRI, for relation writes
 
     // ---- load -----------------------------------------------------------------
     // Each dataset is its own request and the board redraws as each one lands, so the
@@ -108,7 +109,9 @@
       { key: "profiles", kind: "profile", label: "profiles" },
       { key: "profileSteps", label: "profile links" },
       { key: "usage", label: "usage" },
+      { key: "runs", label: "run history" },
     ];
+    var RUN_ROWS = 5000;         // the platform's ceiling for an aggregate; it truncates silently at it
     function query(module, fields) {
       return $http.post("/api/query/" + module + "?$limit=" + PAGE, {
         logic: "AND", filters: [], sort: [], limit: PAGE, __selectFields: fields,
@@ -128,9 +131,32 @@
         return (r.data && r.data["hydra:member"]) || [];
       });
     }
+    // One row per device step (run group, device, step number and name, status, action, latest time).
+    // A run is one run group on one device; the model folds these rows into per-action and
+    // per-profile history.
+    function runRows() {
+      var body = {
+        sort: [], limit: RUN_ROWS, logic: "AND", filters: [],
+        aggregates: [
+          { operator: "groupby", field: "ztpfRunGroups.name", alias: "grp" },
+          { operator: "groupby", field: "ztpfDevices.name", alias: "dev" },
+          { operator: "groupby", field: "stepNumber", alias: "n" },
+          { operator: "groupby", field: "name", alias: "name" },
+          { operator: "groupby", field: "status.itemValue", alias: "st" },
+          { operator: "groupby", field: "ztpfAutomationActions.uuid", alias: "action" },
+          { operator: "max", field: "stepStartTimestamp", alias: "t" },
+        ],
+      };
+      return $http.post("/api/query/ztpf_device_automation_steps?$limit=" + RUN_ROWS, body).then(function (r) {
+        var rows = (r.data && r.data["hydra:member"]) || [];
+        vm.runsTruncated = rows.length >= RUN_ROWS;
+        return rows;
+      });
+    }
     function request(ds) {
       if (ds.kind) return query(tm.MODULES[ds.kind], LIST_FIELDS[ds.kind]);
-      if (ds.key === "profileSteps") return query("ztpf_automation_profile_steps", ["stepSequence", "ztpfAutomationActions", "ztpfAutomationProfiles"]);
+      if (ds.key === "profileSteps") return query("ztpf_automation_profile_steps", ["name", "stepSequence", "ztpfAutomationActions", "ztpfAutomationProfiles"]);
+      if (ds.key === "runs") return runRows();
       return usageRows();   // a failure is reported in the banner, not swallowed
     }
 
@@ -140,10 +166,6 @@
     var loadSeq = 0;
 
     function rebuild() {
-      raw = {};
-      ["sources", "templates", "actions"].forEach(function (k) {
-        (data[k] || []).forEach(function (r) { raw[r["@id"]] = r; });
-      });
       vm.model = tm.build(data);
       refresh();
     }
@@ -261,9 +283,21 @@
     vm.setHover = function (id) { vm.hover = id; drawLines(); };
     vm.select = function (id) {
       vm.selected = (vm.selected === id) ? null : id;
-      if (vm.selected) loadDetail(vm.selected);
+      if (vm.selected) { vm.historyOpen = false; loadDetail(vm.selected); }
       drawLines();
     };
+    vm.closeDetail = function () { vm.selected = null; drawLines(); };
+    // Esc backs out one layer: a confirmation, then the history, then the detail card.
+    function onKey(e) {
+      if (e.key !== "Escape") return;
+      $scope.$apply(function () {
+        if (vm.pending) vm.pending = null;
+        else if (vm.historyOpen) vm.historyOpen = false;
+        else if (vm.selected) vm.closeDetail();
+      });
+    }
+    $window.document.addEventListener("keydown", onKey);
+    $scope.$on("$destroy", function () { $window.document.removeEventListener("keydown", onKey); });
     // The list carries no scripts. Read the one record (cached) when its box is opened.
     vm.detail = {};            // id -> {state: loading|ready|error, fields: []}
     vm.expanded = {};          // "<id>|<field key>" -> true when shown in full
@@ -281,12 +315,20 @@
     vm.isLong = function (v) { return typeof v === "string" && (v.split("\n").length > 8 || v.length > 600); };
     vm.toggle = function (id, key) { vm.expanded[id + "|" + key] = !vm.expanded[id + "|" + key]; };
     vm.isExpanded = function (id, key) { return !!vm.expanded[id + "|" + key]; };
-    vm.focusOn = function (id) { vm.focus = id; vm.selected = id; loadDetail(id); refresh(); };
+    vm.focusOn = function (id) { vm.focus = id; vm.selected = id; vm.historyOpen = false; loadDetail(id); refresh(); };
     vm.clearFocus = function () { vm.focus = null; refresh(); };
     vm.reload = function () { vm.notice = null; load(); };
     vm.focusNode = function () { return vm.focus && vm.model ? vm.model.nodes[vm.focus] : null; };
     vm.selectedNode = function () { return vm.selected && vm.model ? vm.model.nodes[vm.selected] : null; };
     vm.fmt = function (sec) { return tm.formatTime(sec); };
+    vm.day = function (sec) { return tm.formatTime(sec).split(" ")[0]; };
+    vm.runsAll = {};           // id -> true when every run is listed, not just the newest
+    vm.runsShown = function (n) { return vm.runsAll[n.id] ? n.runs.list : n.runs.list.slice(0, 8); };
+    vm.toggleRuns = function (n) { vm.runsAll[n.id] = !vm.runsAll[n.id]; };
+    vm.hasRuns = function (n) { return !!(n && n.runs && n.runs.runCount); };
+    vm.statusClass = function (st) {
+      return st === "Complete" ? "ok" : st === "Fail" ? "bad" : st === "Running" ? "run" : "mute";
+    };
     vm.related = function (id) {
       if (!vm.model || !id) return [];
       return vm.model.adj[id].map(function (o) { return vm.model.nodes[o]; })
@@ -359,21 +401,122 @@
       vm.pending = null;
       if (pend.op === "addStep") return addStep(pend.plan);
       if (pend.op === "link") return linkSource(pend.plan);
+      if (pend.op === "undoLink") return undoLink(pend.plan);
+      if (pend.op === "undoStep") return undoStep(pend.plan);
     };
 
+    // The record's relations as they are NOW, not as the board last loaded them: writing a stale
+    // list would silently drop a link someone else just made.
+    function currentSources(targetId) {
+      var mod = targetId.split("/")[3], uuid = targetId.split("/").pop();
+      return $http.post("/api/query/" + mod + "?$limit=1", {
+        logic: "AND", filters: [{ field: "uuid", operator: "eq", value: uuid }], sort: [], limit: 1,
+        __selectFields: ["ztpfMetadataSources"],
+      }).then(function (r) {
+        var rec = ((r.data && r.data["hydra:member"]) || [])[0] || {};
+        return (Array.isArray(rec.ztpfMetadataSources) ? rec.ztpfMetadataSources : [])
+          .map(function (x) { return x["@id"] || x; });
+      });
+    }
+    // Add (add=true) or remove one data source on a template or action, from its live list.
+    function writeSource(sourceId, targetId, add) {
+      return currentSources(targetId).then(function (cur) {
+        var next = cur.filter(function (i) { return i !== sourceId; });
+        if (add) next.push(sourceId);
+        return $http.put(targetId, { ztpfMetadataSources: next });
+      });
+    }
     function linkSource(plan) {
-      var tgt = plan.target, rec = raw[tgt.id] || {};
-      var field = "ztpfMetadataSources"; // the same relation name on templates and actions
-      var current = (Array.isArray(rec[field]) ? rec[field] : []).map(function (x) { return x["@id"] || x; });
-      var body = {}; body[field] = current.concat([plan.source.id]);
       vm.busy = true;
-      return $http.put(tgt.id, body).then(function () {
-        vm.notice = { kind: "ok", text: "Linked data source " + plan.source.name + " to " + tgt.name + "." };
+      return writeSource(plan.source.id, plan.target.id, true).then(function () {
+        vm.notice = { kind: "ok", text: "Linked data source " + plan.source.name + " to " + plan.target.name + "." };
         vm.busy = false;
-        load();
+        afterWrite();
       }, function (err) {
         vm.busy = false;
         vm.notice = { kind: "error", text: "Could not link: " + ((err.data && err.data.message) || err.status) };
+      });
+    }
+    function afterWrite() { load(); if (vm.historyOpen) loadHistory(); }
+
+    // ---- recent changes and undo ------------------------------------------------------
+    // The list comes from the platform's own audit log, so it also shows changes made before this
+    // widget existed or from another browser, and an undo is itself audited by the platform.
+    var HISTORY_DAYS = 30;
+    vm.history = { state: "idle", items: [], error: "" };
+    function auditQuery(operation, entityType) {
+      var now = Date.now();
+      return $http.post("/api/gateway/audit/activities", {
+        startDate: now - HISTORY_DAYS * 86400000, endDate: now + 60000, page: 0, limit: 200,
+        operation: operation, entityType: entityType,
+      }).then(function (r) { return (r.data && r.data.content) || []; });
+    }
+    function loadHistory() {
+      vm.history.state = "loading";
+      $q.all([
+        auditQuery("Link", "ztpf_metadata_sources"),
+        auditQuery("Unlink", "ztpf_metadata_sources"),
+        auditQuery("Create", "ztpf_automation_profile_steps"),
+      ]).then(function (parts) {
+        vm.history = { state: "ready", error: "", items: tm.historyItems(vm.model, [].concat(parts[0], parts[1], parts[2]), 60) };
+      }, function (err) {
+        vm.history = { state: "error", items: [], error: (err && err.data && err.data.message) || "Could not read the audit log." };
+      });
+    }
+    vm.openHistory = function () {
+      vm.historyOpen = !vm.historyOpen;
+      if (vm.historyOpen) { vm.selected = null; loadHistory(); }
+      drawLines();
+    };
+    vm.closeHistory = function () { vm.historyOpen = false; };
+    vm.historyText = function (it) {
+      if (it.type === "link") {
+        return (it.op === "Link" ? "Linked " : "Unlinked ") + "data source " + it.source.name +
+               (it.op === "Link" ? " to " : " from ") + it.target.kind + " " + it.target.name;
+      }
+      return "Added step " + (it.step.number != null ? it.step.number + " " : "") + "\"" + it.step.name + "\" (" +
+             it.step.action + ") to profile " + it.step.profile;
+    };
+    vm.undoLabel = function (it) {
+      return it.undo === "unlink" ? "Undo (unlink)" : it.undo === "relink" ? "Undo (link again)" : "Undo (delete step)";
+    };
+    // Undo never writes either: it opens the same confirmation.
+    vm.undo = function (it) {
+      if (!it.undo) return;
+      if (it.undo === "delete") {
+        vm.pending = { op: "undoStep", plan: it, yes: "Delete step",
+          title: "Delete step " + (it.step.number != null ? it.step.number + " " : "") + "from " + it.step.profile + "?",
+          detail: "Removes the step \"" + it.step.name + "\" (" + it.step.action + ") that was added on " + vm.fmt(it.time) +
+                  ". The profile's other steps keep their numbers, so a gap is left." };
+      } else {
+        var unlink = it.undo === "unlink";
+        vm.pending = { op: "undoLink", plan: it, yes: unlink ? "Unlink" : "Link again",
+          title: (unlink ? "Remove " : "Link ") + it.source.name + (unlink ? " from " : " to ") + it.target.name + "?",
+          detail: "Undoes the change made on " + vm.fmt(it.time) + (it.user ? " by " + it.user : "") + ". Other data sources on this " +
+                  it.target.kind + " are left as they are." };
+      }
+    };
+    function undoLink(it) {
+      vm.busy = true;
+      return writeSource(it.source.id, it.target.id, it.undo === "relink").then(function () {
+        vm.busy = false;
+        vm.notice = { kind: "ok", text: (it.undo === "unlink" ? "Unlinked " : "Linked ") + it.source.name +
+          (it.undo === "unlink" ? " from " : " to ") + it.target.name + "." };
+        afterWrite();
+      }, function (err) {
+        vm.busy = false;
+        vm.notice = { kind: "error", text: "Could not undo: " + ((err.data && err.data.message) || err.status) };
+      });
+    }
+    function undoStep(it) {
+      vm.busy = true;
+      return $http.delete(it.step.id).then(function () {
+        vm.busy = false;
+        vm.notice = { kind: "ok", text: "Deleted step \"" + it.step.name + "\" from " + it.step.profile + "." };
+        afterWrite();
+      }, function (err) {
+        vm.busy = false;
+        vm.notice = { kind: "error", text: "Could not delete the step: " + ((err.data && err.data.message) || err.status) };
       });
     }
 
