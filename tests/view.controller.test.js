@@ -380,4 +380,36 @@ describe("ztpTemplateMap view controller", () => {
     esc(); expect(vm.historyOpen).toBe(false);
     $scope.$destroy();
   });
+
+  describe("card layout", () => {
+    const KEY = "ztpTemplateMap.layout";
+    beforeEach(() => window.localStorage.removeItem(KEY));
+    afterAll(() => window.localStorage.removeItem(KEY));
+
+    test("defaults to detailed, applies a choice, stores it, and ignores unknown values", () => {
+      const { vm } = boot();
+      expect(vm.layout).toBe("detailed");
+      vm.setLayout("compact");
+      expect(vm.layout).toBe("compact");
+      vm.setLayout("bogus");
+      expect(vm.layout).toBe("compact");
+      expect(window.localStorage.getItem(KEY)).toBe("compact");
+    });
+
+    test("a stored choice is used after a reload", () => {
+      window.localStorage.setItem(KEY, "tiles");
+      expect(boot().vm.layout).toBe("tiles");
+    });
+
+    test("a stored value that is not a layout falls back to detailed", () => {
+      window.localStorage.setItem(KEY, "garbage");
+      expect(boot().vm.layout).toBe("detailed");
+    });
+  });
+
+  test("the hover text carries every figure of the card", () => {
+    const { vm } = boot();
+    expect(vm.cardTip(vm.model.nodes[A("a1")])).toMatch(/^.+ \| 3 device steps, last \d{4}-\d\d-\d\d \| 1 profile$/);
+    expect(vm.cardTip(vm.model.nodes[P("p1")])).toContain("1 runs on 1 devices");
+  });
 });

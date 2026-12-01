@@ -273,6 +273,37 @@
       return "M" + l.x1 + "," + l.y1 + " C" + l.mid + "," + l.y1 + " " + l.mid + "," + l.y2 + " " + l.x2 + "," + l.y2;
     };
     // The filters are the text box and the kind pills. Focus has its own "Show all".
+    // Card layout: a per-browser preference, so it survives a reload and never needs saving in the widget config.
+    var LAYOUT_KEY = "ztpTemplateMap.layout";
+    vm.layouts = [
+      { id: "detailed", label: "Detailed", hint: "Name, type and stat chips" },
+      { id: "compact", label: "Compact", hint: "One line per record" },
+      { id: "names", label: "Names", hint: "Just the names; stats on hover" },
+      { id: "tiles", label: "Tiles", hint: "Two small cards per row" },
+    ];
+    function savedLayout() {
+      var v = null;
+      try { v = window.localStorage.getItem(LAYOUT_KEY); } catch (e) { /* storage blocked: use the default */ }
+      return vm.layouts.some(function (l) { return l.id === v; }) ? v : "detailed";
+    }
+    vm.layout = savedLayout();
+    vm.setLayout = function (id) {
+      if (!vm.layouts.some(function (l) { return l.id === id; })) return;
+      vm.layout = id;
+      try { window.localStorage.setItem(LAYOUT_KEY, id); } catch (e) { /* not persisted; still applied */ }
+    };
+    // The tooltip carries every figure, so the sparse layouts lose nothing.
+    vm.cardTip = function (n) {
+      var parts = [n.name];
+      if (n.subtitle) parts.push(n.subtitle);
+      if (n.kind === "profile") {
+        parts.push(n.runs.runCount ? n.runs.runCount + " runs on " + n.runs.deviceCount + " devices, last " + vm.day(n.runs.last) : "No matched runs");
+      } else {
+        parts.push(n.uses.count ? n.uses.count + " device steps" + (n.uses.last ? ", last " + vm.day(n.uses.last) : "") : "Unused");
+        if (n.kind === "action") parts.push(n.profileCount + " profile" + (n.profileCount === 1 ? "" : "s"));
+      }
+      return parts.join(" | ");
+    };
     vm.filtersActive = function () {
       return !!(vm.text && vm.text.trim()) || tm.KINDS.some(function (k) { return vm.kinds[k] === false; });
     };

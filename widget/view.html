@@ -35,8 +35,41 @@
 .tpm-box.held{opacity:.45}
 .tpm-box{transition:background .08s,box-shadow .08s}
 .tpm-name{font-weight:600;word-break:break-word}.tpm-sub{color:var(--tpm-mute);font-size:11px}
-.tpm-use{color:var(--tpm-mute);font-size:11px;margin-top:2px}
-.tpm-focusbtn{float:right;margin-left:6px;background:#2b3547;border:1px solid #4b5b75;color:var(--tpm-text);border-radius:3px;padding:1px 9px;cursor:pointer;font-size:11px;line-height:16px}
+.tpm-box{padding:8px 10px;min-height:62px;position:relative}
+.tpm-name{padding-right:52px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tpm-name .tpm-dot{margin-right:6px;vertical-align:1px}
+.tpm-one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.tpm-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.tpm-pill{background:#2a3342;color:#c4cddb;border-radius:9px;padding:0 7px;font-size:11px;line-height:17px}
+.tpm-pill.soft{background:transparent;color:var(--tpm-mute);padding:0 2px}
+.tpm-pill.none{background:transparent;color:#5d6a7d;padding:0 2px;font-style:italic}
+.tpm-box:hover{background:#222a36}
+.tpm-seg{display:inline-flex;border:1px solid var(--tpm-line);border-radius:4px;overflow:hidden}
+.tpm-seg button{background:var(--tpm-card);color:var(--tpm-mute);border:0;border-right:1px solid var(--tpm-line);padding:3px 9px;cursor:pointer}
+.tpm-seg button:last-child{border-right:0}
+.tpm-seg button.on{background:#2b3547;color:var(--tpm-text)}
+/* Compact: one line of stats beside the name, no type line */
+.tpm-l-compact .tpm-box{min-height:0;padding:5px 8px;display:flex;align-items:center;gap:8px}
+.tpm-l-compact .tpm-name{flex:1;min-width:0;padding-right:0;-webkit-line-clamp:1}
+.tpm-l-compact .tpm-sub{display:none}
+.tpm-l-compact .tpm-chips{margin-top:0;flex:none;flex-wrap:nowrap}
+.tpm-l-compact .tpm-pill.soft{display:none}
+.tpm-l-compact .tpm-focusbtn{position:static;order:3;opacity:0}
+/* Names only: the title and status dot; stats are in the hover tooltip and the detail card */
+.tpm-l-names .tpm-box{min-height:0;padding:5px 8px}
+.tpm-l-names .tpm-name{-webkit-line-clamp:1}
+.tpm-l-names .tpm-sub,.tpm-l-names .tpm-chips{display:none}
+.tpm-l-names .tpm-focusbtn{top:4px}
+.tpm-l-names .tpm-colbody{gap:4px}
+/* Tiles: two cards per row */
+.tpm-l-tiles .tpm-colbody{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-items:stretch}
+.tpm-l-tiles .tpm-box{min-height:0;padding:6px 8px}
+.tpm-l-tiles .tpm-name{padding-right:0;font-size:12px}
+.tpm-l-tiles .tpm-focusbtn{top:auto;bottom:6px}
+.tpm-l-tiles .tpm-pill.soft{display:none}
+.tpm-l-tiles .tpm-skel{grid-column:1/-1}
+.tpm-focusbtn{position:absolute;top:7px;right:8px;opacity:0;transition:opacity .1s;background:#2b3547;border:1px solid #4b5b75;color:var(--tpm-text);border-radius:3px;padding:1px 9px;cursor:pointer;font-size:11px;line-height:16px}
+.tpm-box:hover .tpm-focusbtn,.tpm-box.sel .tpm-focusbtn,.tpm-box.focus .tpm-focusbtn,.tpm-focusbtn:focus{opacity:1}
 .tpm-focusbtn:hover{background:#34507a;border-color:var(--tpm-focus)}
 .tpm-focusbtn:active{background:#2a4266}
 .tpm-modal{position:absolute;inset:0;z-index:20;background:rgba(8,10,14,.62);display:flex;align-items:flex-start;justify-content:center;padding-top:90px;border-radius:6px}
@@ -76,13 +109,16 @@
 .tpm-rel{display:block;background:none;border:0;color:var(--tpm-focus);cursor:pointer;padding:1px 0;text-align:left}
 .tpm-empty,.tpm-state{color:var(--tpm-mute);padding:20px}
 </style>
-<div class="tpm" data-testid="tpm-root">
+<div class="tpm" data-ng-class="'tpm-l-' + vm.layout" data-testid="tpm-root">
   <div class="tpm-head">
     <span class="tpm-title" data-testid="tpm-title">{{ config.title }}</span>
     <input class="tpm-search" type="text" placeholder="Filter by name or tag" data-ng-model="vm.text" data-testid="tpm-search" />
     <button type="button" class="tpm-chip" data-ng-repeat="k in vm.kindList" data-kind="{{ k.kind }}"
             data-ng-class="{on: vm.kinds[k.kind]}" data-ng-click="vm.kinds[k.kind] = !vm.kinds[k.kind]"
             data-testid="tpm-kind-{{ k.kind }}">{{ k.label }}</button>
+    <span class="tpm-seg" role="group" aria-label="Card layout" data-testid="tpm-layouts">
+      <button type="button" data-ng-repeat="l in vm.layouts" data-ng-class="{on: vm.layout === l.id}" data-ng-click="vm.setLayout(l.id)" title="{{ l.hint }}" data-testid="tpm-layout-{{ l.id }}">{{ l.label }}</button>
+    </span>
     <button type="button" class="tpm-btn" data-ng-class="{active: vm.historyOpen}" data-ng-click="vm.openHistory()" data-testid="tpm-history-btn">Recent changes</button>
     <button type="button" class="tpm-btn" data-ng-if="vm.filtersActive()" data-ng-click="vm.clearFilters()" data-testid="tpm-clear-filters">Clear filters</button>
     <button type="button" class="tpm-btn" data-ng-click="vm.reload()" data-testid="tpm-reload">Refresh</button>
@@ -125,12 +161,21 @@
              data-ng-click="vm.select(n.id)" data-ng-mouseenter="vm.setHover(n.id)" data-ng-mouseleave="vm.setHover(null)"
              data-ng-attr-draggable="{{ vm.canDrag(n.id) ? 'true' : 'false' }}" data-ztp-tm-dnd="n.id" data-ztp-tm-on-drag="vm.dragStart($id)" data-ztp-tm-on-drag-end="vm.dragEnd()"
              data-ztp-tm-can-drop="vm.canDrop($id)" data-ztp-tm-on-over="vm.overStart($id)" data-ztp-tm-on-leave="vm.overEnd($id)" data-ztp-tm-on-drop="vm.drop($id)"
-             title="{{ n.name }}">
+             title="{{ vm.cardTip(n) }}">
           <button type="button" class="tpm-focusbtn" title="Show only this record and what it relates to" data-ng-click="vm.focusOn(n.id); $event.stopPropagation()" data-testid="tpm-focus-btn">Focus</button>
-          <div class="tpm-name">{{ n.name }}</div>
-          <div class="tpm-sub" data-ng-if="n.subtitle">{{ n.subtitle }}</div>
-          <div class="tpm-use" data-ng-if="n.kind === 'profile' && n.runs.runCount" data-testid="tpm-card-runs">{{ n.runs.runCount }} run{{ n.runs.runCount === 1 ? '' : 's' }} on {{ n.runs.deviceCount }} device{{ n.runs.deviceCount === 1 ? '' : 's' }} &middot; last {{ vm.day(n.runs.last) }}</div>
-          <div class="tpm-use" data-ng-if="n.kind !== 'profile'">{{ n.uses.count }} device step{{ n.uses.count === 1 ? '' : 's' }}<span data-ng-if="n.kind === 'action'"> &middot; {{ n.profileCount }} profile{{ n.profileCount === 1 ? '' : 's' }}</span><span data-ng-if="n.uses.last"> &middot; last {{ vm.day(n.uses.last) }}</span></div>
+          <div class="tpm-name"><i class="tpm-dot {{ vm.statusClass(n.runs.list[0].status) }}" data-ng-if="n.kind === 'profile' && n.runs.runCount" title="Latest run: {{ n.runs.list[0].status }}"></i>{{ n.name }}</div>
+          <div class="tpm-sub tpm-one" data-ng-if="n.subtitle">{{ n.subtitle }}</div>
+          <div class="tpm-chips" data-ng-if="n.kind === 'profile'" data-testid="tpm-card-stats">
+            <span class="tpm-pill" data-ng-if="n.runs.runCount" data-testid="tpm-card-runs">{{ n.runs.runCount }} run{{ n.runs.runCount === 1 ? '' : 's' }} on {{ n.runs.deviceCount }} device{{ n.runs.deviceCount === 1 ? '' : 's' }}</span>
+            <span class="tpm-pill soft" data-ng-if="n.runs.runCount">last {{ vm.day(n.runs.last) }}</span>
+            <span class="tpm-pill none" data-ng-if="!n.runs.runCount">No matched runs</span>
+          </div>
+          <div class="tpm-chips" data-ng-if="n.kind !== 'profile'" data-testid="tpm-card-stats">
+            <span class="tpm-pill" data-ng-if="n.uses.count">{{ n.uses.count }} device step{{ n.uses.count === 1 ? '' : 's' }}</span>
+            <span class="tpm-pill" data-ng-if="n.kind === 'action' && n.profileCount">{{ n.profileCount }} profile{{ n.profileCount === 1 ? '' : 's' }}</span>
+            <span class="tpm-pill soft" data-ng-if="n.uses.last">last {{ vm.day(n.uses.last) }}</span>
+            <span class="tpm-pill none" data-ng-if="!n.uses.count && !(n.kind === 'action' && n.profileCount)">Unused</span>
+          </div>
         </div>
         <div class="tpm-skel" data-ng-repeat="i in vm.skeleton" data-ng-if="vm.isLoading(col.kind) && !col.items.length" data-testid="tpm-skel"></div>
         <div class="tpm-empty" data-ng-if="!col.items.length && !vm.isLoading(col.kind)">None</div>
