@@ -1,0 +1,105 @@
+<!-- VIEW template. No data-ng-controller on the root: the harness/SOAR wraps the widget. -->
+<script src="ztpTemplateMap-1.0.0/widgetAssets/js/tplMap.js"></script>
+<style>
+.tpm{--tpm-bg:#14181f;--tpm-card:#1d232d;--tpm-line:#3a4556;--tpm-text:#e6eaf0;--tpm-mute:#8b97a8;--tpm-focus:#4aa3ff;
+  --tpm-source:#35c4a6;--tpm-template:#b78cff;--tpm-action:#ffb454;--tpm-profile:#5fa8ff;
+  color:var(--tpm-text);background:var(--tpm-bg);padding:12px;border-radius:6px;font-size:13px;position:relative}
+.tpm *{box-sizing:border-box}
+.tpm-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
+.tpm-title{font-size:16px;font-weight:600;margin-right:8px}
+.tpm-search{background:var(--tpm-card);border:1px solid var(--tpm-line);color:var(--tpm-text);border-radius:4px;padding:4px 8px;min-width:200px}
+.tpm-chip{border:1px solid var(--tpm-line);background:transparent;color:var(--tpm-mute);border-radius:12px;padding:2px 10px;cursor:pointer}
+.tpm-chip.on{color:var(--tpm-text);border-color:currentColor}
+.tpm-chip[data-kind=source].on{color:var(--tpm-source)}.tpm-chip[data-kind=template].on{color:var(--tpm-template)}
+.tpm-chip[data-kind=action].on{color:var(--tpm-action)}.tpm-chip[data-kind=profile].on{color:var(--tpm-profile)}
+.tpm-btn{border:1px solid var(--tpm-line);background:var(--tpm-card);color:var(--tpm-text);border-radius:4px;padding:3px 10px;cursor:pointer}
+.tpm-focusbar{background:var(--tpm-card);border:1px solid var(--tpm-focus);border-radius:4px;padding:5px 10px;margin-bottom:8px;display:flex;gap:10px;align-items:center}
+.tpm-notice{border-radius:4px;padding:6px 10px;margin-bottom:8px}
+.tpm-notice.ok{background:#17382d}.tpm-notice.error{background:#42201f}.tpm-notice.info{background:#1f3350}
+.tpm-main{display:flex;gap:12px;align-items:flex-start}
+.tpm-board{position:relative;flex:1;display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:56px;min-height:300px}
+.tpm-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.tpm-line{fill:none;stroke:var(--tpm-line);stroke-width:1.2}
+.tpm-line.hot{stroke:var(--tpm-focus);stroke-width:2.2}.tpm-line.dim{opacity:.18}
+.tpm-col{position:relative;z-index:1;display:flex;flex-direction:column;gap:8px}
+.tpm-colhead{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--tpm-mute)}
+.tpm-box{background:var(--tpm-card);border:1px solid var(--tpm-line);border-left:4px solid var(--tpm-mute);border-radius:4px;padding:6px 8px;cursor:grab;user-select:none}
+.tpm-box[data-kind=source]{border-left-color:var(--tpm-source)}.tpm-box[data-kind=template]{border-left-color:var(--tpm-template)}
+.tpm-box[data-kind=action]{border-left-color:var(--tpm-action)}.tpm-box[data-kind=profile]{border-left-color:var(--tpm-profile)}
+.tpm-box.sel{outline:2px solid var(--tpm-focus)}.tpm-box.focus{outline:2px solid var(--tpm-focus);background:#223045}
+.tpm-box.target{outline:2px dashed #7bdc8a}
+.tpm-name{font-weight:600;word-break:break-word}.tpm-sub{color:var(--tpm-mute);font-size:11px}
+.tpm-use{color:var(--tpm-mute);font-size:11px;margin-top:2px}
+.tpm-focusbtn{float:right;background:none;border:0;color:var(--tpm-mute);cursor:pointer;font-size:11px}
+.tpm-panel{width:340px;max-height:620px;overflow:auto;background:var(--tpm-card);border:1px solid var(--tpm-line);border-radius:4px;padding:10px}
+.tpm-panel h4{margin:0 0 4px 0;font-size:14px}
+.tpm-kv{margin-top:8px}.tpm-kv b{display:block;font-size:11px;color:var(--tpm-mute);text-transform:uppercase}
+.tpm-kv pre{margin:2px 0 0;background:#10141a;border-radius:3px;padding:6px;max-height:150px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px;color:var(--tpm-text)}
+.tpm-rel{display:block;background:none;border:0;color:var(--tpm-focus);cursor:pointer;padding:1px 0;text-align:left}
+.tpm-empty,.tpm-state{color:var(--tpm-mute);padding:20px}
+</style>
+<div class="tpm" data-testid="tpm-root">
+  <div class="tpm-head">
+    <span class="tpm-title" data-testid="tpm-title">{{ config.title }}</span>
+    <input class="tpm-search" type="text" placeholder="Filter by name or tag" data-ng-model="vm.text" data-testid="tpm-search" />
+    <button type="button" class="tpm-chip" data-ng-repeat="k in vm.kindList" data-kind="{{ k.kind }}"
+            data-ng-class="{on: vm.kinds[k.kind]}" data-ng-click="vm.kinds[k.kind] = !vm.kinds[k.kind]"
+            data-testid="tpm-kind-{{ k.kind }}">{{ k.label }}</button>
+    <button type="button" class="tpm-btn" data-ng-click="vm.reload()" data-testid="tpm-reload">Refresh</button>
+  </div>
+
+  <div class="tpm-focusbar" data-ng-if="vm.focusNode()" data-testid="tpm-focusbar">
+    <span>Focused on <b data-testid="tpm-focus-name">{{ vm.focusNode().name }}</b> and its related records</span>
+    <button type="button" class="tpm-btn" data-ng-click="vm.clearFocus()" data-testid="tpm-clear-focus">Show all</button>
+  </div>
+  <div class="tpm-notice" data-ng-if="vm.notice" data-ng-class="vm.notice.kind" data-testid="tpm-notice">{{ vm.notice.text }}</div>
+
+  <div class="tpm-state" data-ng-if="vm.state === 'loading'" data-testid="tpm-loading">Loading ZTPF records...</div>
+  <div class="tpm-state" data-ng-if="vm.state === 'error'" data-testid="tpm-error">{{ vm.error }}</div>
+
+  <div class="tpm-main" data-ng-if="vm.state === 'ready'">
+    <div class="tpm-board" data-testid="tpm-board">
+      <svg class="tpm-svg" data-testid="tpm-links">
+        <path class="tpm-line" data-ng-repeat="l in vm.lines track by l.key" data-ng-class="{hot: l.hot, dim: l.dim}" data-ng-attr-d="{{ vm.curve(l) }}"></path>
+      </svg>
+      <div class="tpm-col" data-ng-repeat="col in vm.columns" data-testid="tpm-col-{{ col.kind }}">
+        <div class="tpm-colhead">{{ col.label }} ({{ col.items.length }})</div>
+        <div class="tpm-box" data-ng-repeat="n in col.items track by n.id"
+             data-node-id="{{ n.id }}" data-kind="{{ n.kind }}" data-testid="tpm-node"
+             data-ng-class="{sel: vm.selected === n.id, focus: vm.focus === n.id, target: vm.dragging && vm.canDrop(n.id)}"
+             data-ng-click="vm.select(n.id)" data-ng-mouseenter="vm.setHover(n.id)" data-ng-mouseleave="vm.setHover(null)"
+             data-ztp-tm-dnd="n.id" data-ztp-tm-on-drag="vm.dragStart($id)" data-ztp-tm-on-drag-end="vm.dragEnd()"
+             data-ztp-tm-can-drop="vm.canDrop($id)" data-ztp-tm-on-drop="vm.drop($id)"
+             title="{{ n.name }}">
+          <button type="button" class="tpm-focusbtn" data-ng-click="vm.focusOn(n.id); $event.stopPropagation()" data-testid="tpm-focus-btn">Focus</button>
+          <div class="tpm-name">{{ n.name }}</div>
+          <div class="tpm-sub" data-ng-if="n.subtitle">{{ n.subtitle }}</div>
+          <div class="tpm-use" data-ng-if="n.kind !== 'profile'">{{ n.uses.count }} device step{{ n.uses.count === 1 ? '' : 's' }}<span data-ng-if="n.kind === 'action'"> &middot; {{ n.profileCount }} profile{{ n.profileCount === 1 ? '' : 's' }}</span></div>
+        </div>
+        <div class="tpm-empty" data-ng-if="!col.items.length">None</div>
+      </div>
+    </div>
+
+    <div class="tpm-panel" data-ng-if="vm.selectedNode()" data-testid="tpm-detail">
+      <h4 data-testid="tpm-detail-name">{{ vm.selectedNode().name }}</h4>
+      <div class="tpm-sub">{{ vm.kindLabel(vm.selectedNode().kind) }}<span data-ng-if="vm.selectedNode().subtitle"> &middot; {{ vm.selectedNode().subtitle }}</span></div>
+      <div class="tpm-kv" data-ng-if="vm.selectedNode().kind !== 'profile'" data-testid="tpm-usage">
+        <b>Usage</b>
+        Used by {{ vm.selectedNode().uses.count }} device step{{ vm.selectedNode().uses.count === 1 ? '' : 's' }}<br />
+        First used {{ vm.fmt(vm.selectedNode().uses.first) }}<br />
+        Last used {{ vm.fmt(vm.selectedNode().uses.last) }}
+      </div>
+      <div class="tpm-kv" data-ng-repeat="f in vm.selectedNode().fields" data-testid="tpm-field">
+        <b>{{ f.label }}</b>
+        <pre data-ng-if="f.long">{{ f.value }}</pre>
+        <span data-ng-if="!f.long">{{ f.value }}</span>
+      </div>
+      <div class="tpm-kv">
+        <b>Related</b>
+        <button type="button" class="tpm-rel" data-ng-repeat="o in vm.related(vm.selectedNode().id)" data-ng-click="vm.focusOn(o.id)" data-testid="tpm-related">{{ vm.kindLabel(o.kind) }}: {{ o.name }}</button>
+        <span class="tpm-sub" data-ng-if="!vm.related(vm.selectedNode().id).length">Nothing related.</span>
+      </div>
+      <div class="tpm-kv"><button type="button" class="tpm-btn" data-ng-click="vm.openRecord(vm.selectedNode())" data-testid="tpm-open">Open record</button></div>
+    </div>
+  </div>
+</div>
