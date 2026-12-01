@@ -130,7 +130,10 @@
             .map(function (id) { return vm.model.nodes[id]; }),
         };
       });
+      // Once now, once after layout settles: the first paint of a cold page can land
+      // after the first draw, and a board drawn against a zero-height layout has no links.
       $timeout(drawLines, 0);
+      $timeout(drawLines, 300);
     }
     $scope.$watch("vm.text", refresh);
     $scope.$watchCollection("vm.kinds", refresh);
@@ -140,11 +143,15 @@
     function drawLines() {
       var root = $window.document.querySelector("[data-testid='tpm-board']");
       if (!root || !vm.model) { vm.lines = []; return; }
+      if (!ro && $window.ResizeObserver) { ro = new $window.ResizeObserver(redraw); ro.observe(root); }
       var base = root.getBoundingClientRect();
       var pos = {};
       var els = root.querySelectorAll("[data-node-id]");
       for (var i = 0; i < els.length; i++) {
         var r = els[i].getBoundingClientRect();
+        // A box scrolled out of its column has no line: its end would float in space.
+        var body = els[i].parentNode.getBoundingClientRect();
+        if (r.top < body.top || r.bottom > body.bottom) continue;
         pos[els[i].getAttribute("data-node-id")] = {
           l: r.left - base.left, r: r.right - base.left, y: r.top - base.top + r.height / 2,
           col: els[i].getAttribute("data-kind"),
@@ -162,8 +169,15 @@
                  mid: (a.r + b.l) / 2 };
       });
     }
-    angular.element($window).on("resize", function () { $timeout(drawLines, 0); });
-    $scope.$on("$destroy", function () { angular.element($window).off("resize"); });
+    function redraw() { $timeout(drawLines, 0); }
+    var ro = null;   // watches the board once it exists (it sits behind ng-if until the load ends)
+    // scroll does not bubble: capture it so a column scrolling redraws the links
+    $window.document.addEventListener("scroll", redraw, true);
+    $scope.$on("$destroy", function () {
+      if (ro) ro.disconnect();
+      angular.element($window).off("resize", redraw);
+      $window.document.removeEventListener("scroll", redraw, true);
+    });
 
     vm.curve = function (l) {
       return "M" + l.x1 + "," + l.y1 + " C" + l.mid + "," + l.y1 + " " + l.mid + "," + l.y2 + " " + l.x2 + "," + l.y2;

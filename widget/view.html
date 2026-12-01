@@ -21,7 +21,8 @@
 .tpm-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .tpm-line{fill:none;stroke:var(--tpm-line);stroke-width:1.2}
 .tpm-line.hot{stroke:var(--tpm-focus);stroke-width:2.2}.tpm-line.dim{opacity:.18}
-.tpm-col{position:relative;z-index:1;display:flex;flex-direction:column;gap:8px}
+.tpm-col{position:relative;z-index:1;display:flex;flex-direction:column;gap:8px;min-width:0}
+.tpm-colbody{display:flex;flex-direction:column;gap:8px;max-height:72vh;overflow-y:auto;padding-right:2px}
 .tpm-colhead{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--tpm-mute)}
 .tpm-box{background:var(--tpm-card);border:1px solid var(--tpm-line);border-left:4px solid var(--tpm-mute);border-radius:4px;padding:6px 8px;cursor:grab;user-select:none}
 .tpm-box[data-kind=source]{border-left-color:var(--tpm-source)}.tpm-box[data-kind=template]{border-left-color:var(--tpm-template)}
@@ -64,6 +65,7 @@
       </svg>
       <div class="tpm-col" data-ng-repeat="col in vm.columns" data-testid="tpm-col-{{ col.kind }}">
         <div class="tpm-colhead">{{ col.label }} ({{ col.items.length }})</div>
+        <div class="tpm-colbody" data-testid="tpm-colbody-{{ col.kind }}">
         <div class="tpm-box" data-ng-repeat="n in col.items track by n.id"
              data-node-id="{{ n.id }}" data-kind="{{ n.kind }}" data-testid="tpm-node"
              data-ng-class="{sel: vm.selected === n.id, focus: vm.focus === n.id, target: vm.dragging && vm.canDrop(n.id)}"
@@ -77,6 +79,7 @@
           <div class="tpm-use" data-ng-if="n.kind !== 'profile'">{{ n.uses.count }} device step{{ n.uses.count === 1 ? '' : 's' }}<span data-ng-if="n.kind === 'action'"> &middot; {{ n.profileCount }} profile{{ n.profileCount === 1 ? '' : 's' }}</span></div>
         </div>
         <div class="tpm-empty" data-ng-if="!col.items.length">None</div>
+        </div>
       </div>
     </div>
 
