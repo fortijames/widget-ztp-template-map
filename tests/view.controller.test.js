@@ -386,24 +386,24 @@ describe("ztpTemplateMap view controller", () => {
     beforeEach(() => window.localStorage.removeItem(KEY));
     afterAll(() => window.localStorage.removeItem(KEY));
 
-    test("defaults to detailed, applies a choice, stores it, and ignores unknown values", () => {
+    test("defaults to pulse, applies a choice, stores it, and ignores unknown values", () => {
       const { vm } = boot();
-      expect(vm.layout).toBe("detailed");
-      vm.setLayout("compact");
-      expect(vm.layout).toBe("compact");
+      expect(vm.layout).toBe("pulse");
+      vm.setLayout("runs");
+      expect(vm.layout).toBe("runs");
       vm.setLayout("bogus");
-      expect(vm.layout).toBe("compact");
-      expect(window.localStorage.getItem(KEY)).toBe("compact");
+      expect(vm.layout).toBe("runs");
+      expect(window.localStorage.getItem(KEY)).toBe("runs");
     });
 
     test("a stored choice is used after a reload", () => {
-      window.localStorage.setItem(KEY, "tiles");
-      expect(boot().vm.layout).toBe("tiles");
+      window.localStorage.setItem(KEY, "links");
+      expect(boot().vm.layout).toBe("links");
     });
 
-    test("a stored value that is not a layout falls back to detailed", () => {
+    test("a stored value that is not a layout falls back to pulse", () => {
       window.localStorage.setItem(KEY, "garbage");
-      expect(boot().vm.layout).toBe("detailed");
+      expect(boot().vm.layout).toBe("pulse");
     });
   });
 
@@ -411,5 +411,13 @@ describe("ztpTemplateMap view controller", () => {
     const { vm } = boot();
     expect(vm.cardTip(vm.model.nodes[A("a1")])).toMatch(/^.+ \| 3 device steps, last \d{4}-\d\d-\d\d \| 1 profile$/);
     expect(vm.cardTip(vm.model.nodes[P("p1")])).toContain("1 runs on 1 devices");
+  });
+
+  test("relationship words agree with their count", () => {
+    const { vm } = boot();
+    expect(vm.relWord("profile", 1)).toBe("profile");
+    expect(vm.relWord("profile", 3)).toBe("profiles");
+    expect(vm.relWord("source", 1)).toBe("data source");
+    expect(vm.relLabel("template", 2)).toBe("2 related templates");
   });
 });

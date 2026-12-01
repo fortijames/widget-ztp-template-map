@@ -367,3 +367,51 @@ describe("tplMap.historyItems", () => {
     expect(tm.historyItems(m, rows, 2)).toHaveLength(2);
   });
 });
+
+// ---- card figures ------------------------------------------------------------------------------
+describe("tplMap card figures", () => {
+  test("rel counts the records of each kind a card connects to", () => {
+    const m = runModel();
+    expect(m.nodes[P("P")].rel).toEqual({ source: 0, template: 0, action: 2, profile: 0 });
+    expect(m.nodes[A("A1")].rel.profile).toBe(2);                     // A1 is in profiles P and Q
+  });
+
+  test("share is busyness next to the busiest record of the same kind", () => {
+    const m = runModel();
+    expect(m.nodes[P("P")].weight).toBe(2);                           // profile weight = its runs
+    expect(m.nodes[P("P")].share).toBe(1);                            // P is the busiest profile
+    expect(m.nodes[P("Q")].share).toBe(0.5);                          // 1 run vs 2
+    const u = tm.build({ actions: [{ "@id": A("A1"), name: "Busy" }, { "@id": A("A2"), name: "Quiet" }, { "@id": A("A3"), name: "Idle" }],
+      usage: [{ action: "A1", n: 8, first: "2026-01-01 00:00:00", last: "2026-02-01 00:00:00" }, { action: "A2", n: 2, first: "2026-01-01 00:00:00", last: "2026-02-01 00:00:00" }] });
+    expect(u.nodes[A("A1")].share).toBe(1);                           // an action's weight is its device steps
+    expect(u.nodes[A("A2")].share).toBe(0.25);
+    expect(u.nodes[A("A3")].share).toBe(0);
+  });
+
+  test("a column with no activity has share 0, never NaN", () => {
+    const m = tm.build({ profiles: [{ "@id": P("P"), name: "P" }] });
+    expect(m.nodes[P("P")].share).toBe(0);
+  });
+
+  test("strip is the last runs, oldest to newest, capped", () => {
+    const m = runModel();
+    expect(m.nodes[P("P")].strip.map((r) => r.device)).toEqual(["d1", "d2"]);
+    expect(m.nodes[P("P")].strip.map((r) => r.status)).toEqual(["Fail", "Complete"]);
+    const many = Array.from({ length: 20 }, (_, i) => run("g" + i, "d" + i, 1, "Prerun", "Complete", "A1", "2026-02-" + String(i + 1).padStart(2, "0") + " 00:00:00"));
+    const big = tm.build({ actions: [{ "@id": A("A1"), name: "Prerun action" }], runs: many });
+    expect(big.nodes[A("A1")].strip).toHaveLength(14);
+    expect(big.nodes[A("A1")].strip[13].device).toBe("d19");          // newest last
+  });
+
+  test("ago and freshness", () => {
+    const now = Date.UTC(2026, 11, 1);
+    const day = (n) => now / 1000 - n * 86400;
+    expect(tm.ago(null, now)).toBe("never used");
+    expect(tm.ago(day(0.2), now)).toBe("today");
+    expect(tm.ago(day(1.5), now)).toBe("yesterday");
+    expect(tm.ago(day(12), now)).toBe("12 days ago");
+    expect(tm.ago(day(150), now)).toBe("5 months ago");
+    expect(tm.ago(day(900), now)).toBe("2 years ago");
+    expect([null, day(3), day(60), day(300)].map((s) => tm.freshness(s, now))).toEqual(["none", "fresh", "warm", "cold"]);
+  });
+});

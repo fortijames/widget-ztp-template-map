@@ -289,6 +289,22 @@
       }
     });
 
+    // Figures the cards draw: how many records of each kind a card connects to, how busy it is
+    // next to the busiest record of its own kind (0..1), and its last runs as a status strip.
+    var peak = {};
+    Object.keys(nodes).forEach(function (id) {
+      var n = nodes[id];
+      n.rel = { source: 0, template: 0, action: 0, profile: 0 };
+      adj[id].forEach(function (o) { n.rel[nodes[o].kind]++; });
+      n.weight = n.kind === "profile" ? ((n.runs && n.runs.runCount) || 0) : ((n.uses && n.uses.count) || 0);
+      peak[n.kind] = Math.max(peak[n.kind] || 0, n.weight);
+      n.strip = ((n.runs && n.runs.list) || []).slice(0, STRIP_LEN).reverse()
+        .map(function (r) { return { status: r.status, device: r.device, time: r.time }; });
+    });
+    Object.keys(nodes).forEach(function (id) {
+      var n = nodes[id];
+      n.share = peak[n.kind] ? n.weight / peak[n.kind] : 0;
+    });
     return { nodes: nodes, order: order, edges: edges, adj: adj, runTotals: runTotals, stepIds: stepIds };
   }
 
@@ -416,6 +432,25 @@
     return limit ? items.slice(0, limit) : items;
   }
 
+  var STRIP_LEN = 14;
+
+  // "today", "3 days ago", "5 months ago": how long since a record was last used.
+  function ago(sec, nowMs) {
+    if (!sec) return "never used";
+    var days = Math.floor(((nowMs == null ? Date.now() : nowMs) / 1000 - sec) / 86400);
+    if (days < 1) return "today";
+    if (days === 1) return "yesterday";
+    if (days < 60) return days + " days ago";
+    if (days < 730) return Math.round(days / 30.4) + " months ago";
+    return Math.round(days / 365) + " years ago";
+  }
+  // fresh <= 30 days, warm <= 120, cold beyond, none = never
+  function freshness(sec, nowMs) {
+    if (!sec) return "none";
+    var days = ((nowMs == null ? Date.now() : nowMs) / 1000 - sec) / 86400;
+    return days <= 30 ? "fresh" : days <= 120 ? "warm" : "cold";
+  }
+
   function formatTime(sec) {
     if (!sec) return "never";
     var d = new Date(sec * 1000);
@@ -427,7 +462,7 @@
     MODULES: MODULES, KINDS: KINDS, KIND_LABEL: KIND_LABEL,
     canDrag: canDrag, historyItems: historyItems,
     build: build, focusSet: focusSet, visibleIds: visibleIds,
-    dropPlan: dropPlan, formatTime: formatTime, iriOf: iriOf, toSeconds: ts,
+    dropPlan: dropPlan, formatTime: formatTime, ago: ago, freshness: freshness, iriOf: iriOf, toSeconds: ts,
     fieldsFor: function (kind, rec) { return BUILDERS[kind](rec || {}).fields; },
   };
 });

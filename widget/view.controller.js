@@ -276,15 +276,14 @@
     // Card layout: a per-browser preference, so it survives a reload and never needs saving in the widget config.
     var LAYOUT_KEY = "ztpTemplateMap.layout";
     vm.layouts = [
-      { id: "detailed", label: "Detailed", hint: "Name, type and stat chips" },
-      { id: "compact", label: "Compact", hint: "One line per record" },
-      { id: "names", label: "Names", hint: "Just the names; stats on hover" },
-      { id: "tiles", label: "Tiles", hint: "Two small cards per row" },
+      { id: "pulse", label: "Pulse", hint: "Big number, usage bar, how recently it was used" },
+      { id: "runs", label: "Runs", hint: "A strip of the latest run results" },
+      { id: "links", label: "Links", hint: "Colour-coded counts of what each record connects to" },
     ];
     function savedLayout() {
       var v = null;
       try { v = window.localStorage.getItem(LAYOUT_KEY); } catch (e) { /* storage blocked: use the default */ }
-      return vm.layouts.some(function (l) { return l.id === v; }) ? v : "detailed";
+      return vm.layouts.some(function (l) { return l.id === v; }) ? v : "pulse";
     }
     vm.layout = savedLayout();
     vm.setLayout = function (id) {
@@ -292,7 +291,21 @@
       vm.layout = id;
       try { window.localStorage.setItem(LAYOUT_KEY, id); } catch (e) { /* not persisted; still applied */ }
     };
-    // The tooltip carries every figure, so the sparse layouts lose nothing.
+    var GLYPH = { source: "S", template: "T", action: "A", profile: "P" };
+    vm.glyph = function (k) { return GLYPH[k]; };
+    var WORD = { source: ["data source", "data sources"], template: ["template", "templates"], action: ["action", "actions"], profile: ["profile", "profiles"] };
+    vm.relWord = function (kind, n) { return WORD[kind][n === 1 ? 0 : 1]; };
+    vm.relLabel = function (kind, n) { return n + " related " + vm.relWord(kind, n); };
+    vm.ago = function (sec) { return tm.ago(sec); };
+    vm.lastOf = function (n) { return n.kind === "profile" ? n.runs.last : n.uses.last; };
+    vm.fresh = function (n) { return tm.freshness(vm.lastOf(n)); };
+    vm.relTotal = function (n) {
+      return tm.KINDS.reduce(function (t, k) { return k === n.kind ? t : t + (n.rel[k] || 0); }, 0);
+    };
+    vm.shareTip = function (n) {
+      return n.weight + (n.kind === "profile" ? " runs" : " device steps") + (n.share >= 1 ? " (the most of any " : " (" + Math.round(n.share * 100) + "% of the busiest ") + n.kind + ")";
+    };
+    // The tooltip carries every figure.
     vm.cardTip = function (n) {
       var parts = [n.name];
       if (n.subtitle) parts.push(n.subtitle);
