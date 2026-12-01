@@ -284,5 +284,6 @@
     MODULES: MODULES, KINDS: KINDS, KIND_LABEL: KIND_LABEL,
     build: build, focusSet: focusSet, visibleIds: visibleIds,
     dropPlan: dropPlan, formatTime: formatTime, iriOf: iriOf, toSeconds: ts,
+    fieldsFor: function (kind, rec) { return BUILDERS[kind](rec || {}).fields; },
   };
 });

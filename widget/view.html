@@ -28,14 +28,38 @@
 .tpm-box[data-kind=source]{border-left-color:var(--tpm-source)}.tpm-box[data-kind=template]{border-left-color:var(--tpm-template)}
 .tpm-box[data-kind=action]{border-left-color:var(--tpm-action)}.tpm-box[data-kind=profile]{border-left-color:var(--tpm-profile)}
 .tpm-box.sel{outline:2px solid var(--tpm-focus)}.tpm-box.focus{outline:2px solid var(--tpm-focus);background:#223045}
-.tpm-box.target{outline:2px dashed #7bdc8a}
+.tpm-box.target{outline:2px dashed #7bdc8a;outline-offset:1px;background:#1b2a26}
+.tpm-box.over{outline:3px solid #46e070;outline-offset:1px;background:#1f4a35;box-shadow:0 0 0 4px rgba(70,224,112,.25),0 0 14px rgba(70,224,112,.55);transform:scale(1.02)}
+.tpm-box.refuse{outline:3px solid #ff5c5c;outline-offset:1px;background:#3a2023;cursor:not-allowed}
+.tpm-box.held{opacity:.45}
+.tpm-box{transition:background .08s,box-shadow .08s}
 .tpm-name{font-weight:600;word-break:break-word}.tpm-sub{color:var(--tpm-mute);font-size:11px}
 .tpm-use{color:var(--tpm-mute);font-size:11px;margin-top:2px}
-.tpm-focusbtn{float:right;background:none;border:0;color:var(--tpm-mute);cursor:pointer;font-size:11px}
-.tpm-panel{width:340px;max-height:620px;overflow:auto;background:var(--tpm-card);border:1px solid var(--tpm-line);border-radius:4px;padding:10px}
+.tpm-focusbtn{float:right;margin-left:6px;background:#2b3547;border:1px solid #4b5b75;color:var(--tpm-text);border-radius:3px;padding:1px 9px;cursor:pointer;font-size:11px;line-height:16px}
+.tpm-focusbtn:hover{background:#34507a;border-color:var(--tpm-focus)}
+.tpm-focusbtn:active{background:#2a4266}
+.tpm-modal{position:absolute;inset:0;z-index:20;background:rgba(8,10,14,.62);display:flex;align-items:flex-start;justify-content:center;padding-top:90px;border-radius:6px}
+.tpm-dialog{background:var(--tpm-card);border:1px solid var(--tpm-focus);border-radius:6px;padding:16px 18px;max-width:460px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.tpm-dialog h4{margin:0 0 8px 0;font-size:15px}
+.tpm-dialog p{margin:0 0 14px 0;color:var(--tpm-text)}
+.tpm-dialog .tpm-actions{display:flex;gap:8px;justify-content:flex-end}
+.tpm-btn.primary{background:#2f6fd0;border-color:#4a8cf0}
+.tpm-btn.primary:disabled{opacity:.5;cursor:default}
+.tpm-panel{width:340px;position:sticky;top:8px;max-height:calc(100vh - 24px);overflow-y:auto;background:var(--tpm-card);border:1px solid var(--tpm-line);border-radius:4px;padding:10px}
 .tpm-panel h4{margin:0 0 4px 0;font-size:14px}
 .tpm-kv{margin-top:8px}.tpm-kv b{display:block;font-size:11px;color:var(--tpm-mute);text-transform:uppercase}
-.tpm-kv pre{margin:2px 0 0;background:#10141a;border-radius:3px;padding:6px;max-height:150px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px;color:var(--tpm-text)}
+.tpm-kv pre{margin:2px 0 0;background:#10141a;border-radius:3px;padding:6px;overflow:visible;white-space:pre-wrap;word-break:break-word;font-size:11px;color:var(--tpm-text)}
+.tpm-kv pre.clamp{max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent)}
+.tpm-more{background:none;border:0;color:var(--tpm-focus);cursor:pointer;padding:2px 0;font-size:12px}
+.tpm-phead{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.tpm-progress{display:flex;align-items:center;gap:10px;margin-bottom:8px;color:var(--tpm-mute)}
+.tpm-bar{width:160px;height:4px;background:#2a3342;border-radius:2px;overflow:hidden;flex:none}
+.tpm-bar i{display:block;height:100%;width:40%;background:var(--tpm-focus);border-radius:2px;animation:tpm-slide 1.1s ease-in-out infinite}
+@keyframes tpm-slide{0%{margin-left:-40%}100%{margin-left:100%}}
+.tpm-spin{display:inline-block;width:10px;height:10px;margin-left:6px;border:2px solid #3a4556;border-top-color:var(--tpm-focus);border-radius:50%;animation:tpm-rot .7s linear infinite;vertical-align:-1px}
+@keyframes tpm-rot{to{transform:rotate(360deg)}}
+.tpm-skel{height:52px;border-radius:4px;background:linear-gradient(90deg,#1d232d 25%,#2a3342 50%,#1d232d 75%);background-size:200% 100%;animation:tpm-shimmer 1.2s linear infinite}
+@keyframes tpm-shimmer{to{background-position:-200% 0}}
 .tpm-rel{display:block;background:none;border:0;color:var(--tpm-focus);cursor:pointer;padding:1px 0;text-align:left}
 .tpm-empty,.tpm-state{color:var(--tpm-mute);padding:20px}
 </style>
@@ -55,46 +79,70 @@
   </div>
   <div class="tpm-notice" data-ng-if="vm.notice" data-ng-class="vm.notice.kind" data-testid="tpm-notice">{{ vm.notice.text }}</div>
 
-  <div class="tpm-state" data-ng-if="vm.state === 'loading'" data-testid="tpm-loading">Loading ZTPF records...</div>
-  <div class="tpm-state" data-ng-if="vm.state === 'error'" data-testid="tpm-error">{{ vm.error }}</div>
+  <div class="tpm-modal" data-ng-if="vm.pending" data-testid="tpm-confirm" data-ng-click="vm.cancelPending()">
+    <div class="tpm-dialog" data-ng-click="$event.stopPropagation()" role="dialog" aria-modal="true">
+      <h4 data-testid="tpm-confirm-title">{{ vm.pending.title }}</h4>
+      <p data-testid="tpm-confirm-detail">{{ vm.pending.detail }}</p>
+      <div class="tpm-actions">
+        <button type="button" class="tpm-btn" data-ng-click="vm.cancelPending()" data-testid="tpm-confirm-no">Cancel</button>
+        <button type="button" class="tpm-btn primary" data-ng-click="vm.confirm()" data-ng-disabled="vm.busy" data-testid="tpm-confirm-yes">{{ vm.pending.yes }}</button>
+      </div>
+    </div>
+  </div>
 
-  <div class="tpm-main" data-ng-if="vm.state === 'ready'">
+  <div class="tpm-progress" data-ng-if="vm.loadingAny()" data-testid="tpm-loading" role="status">
+    <div class="tpm-bar"><i></i></div>
+    <span data-testid="tpm-loading-text">{{ vm.loadingLabel }} ({{ vm.progress.done }} of {{ vm.progress.total }} loaded)</span>
+  </div>
+  <div class="tpm-notice error" data-ng-repeat="e in vm.progress.errors" data-testid="tpm-error">{{ e }}</div>
+
+  <div class="tpm-main" data-ng-if="vm.state === 'ready'" data-testid="tpm-main">
     <div class="tpm-board" data-testid="tpm-board">
       <svg class="tpm-svg" data-testid="tpm-links">
         <path class="tpm-line" data-ng-repeat="l in vm.lines track by l.key" data-ng-class="{hot: l.hot, dim: l.dim}" data-ng-attr-d="{{ vm.curve(l) }}"></path>
       </svg>
-      <div class="tpm-col" data-ng-repeat="col in vm.columns" data-testid="tpm-col-{{ col.kind }}">
-        <div class="tpm-colhead">{{ col.label }} ({{ col.items.length }})</div>
+      <div class="tpm-col" data-ng-repeat="col in vm.columns track by col.kind" data-testid="tpm-col-{{ col.kind }}">
+        <div class="tpm-colhead">{{ col.label }}<span data-ng-if="!vm.isLoading(col.kind)"> ({{ col.items.length }})</span><span class="tpm-spin" data-ng-if="vm.isLoading(col.kind)" data-testid="tpm-col-spin-{{ col.kind }}"></span></div>
         <div class="tpm-colbody" data-testid="tpm-colbody-{{ col.kind }}">
         <div class="tpm-box" data-ng-repeat="n in col.items track by n.id"
              data-node-id="{{ n.id }}" data-kind="{{ n.kind }}" data-testid="tpm-node"
-             data-ng-class="{sel: vm.selected === n.id, focus: vm.focus === n.id, target: vm.dragging && vm.canDrop(n.id)}"
+             data-ng-class="[vm.selected === n.id ? 'sel' : '', vm.focus === n.id ? 'focus' : '', vm.dropState(n.id)]" data-drop-state="{{ vm.dropState(n.id) }}"
              data-ng-click="vm.select(n.id)" data-ng-mouseenter="vm.setHover(n.id)" data-ng-mouseleave="vm.setHover(null)"
              data-ztp-tm-dnd="n.id" data-ztp-tm-on-drag="vm.dragStart($id)" data-ztp-tm-on-drag-end="vm.dragEnd()"
-             data-ztp-tm-can-drop="vm.canDrop($id)" data-ztp-tm-on-drop="vm.drop($id)"
+             data-ztp-tm-can-drop="vm.canDrop($id)" data-ztp-tm-on-over="vm.overStart($id)" data-ztp-tm-on-leave="vm.overEnd($id)" data-ztp-tm-on-drop="vm.drop($id)"
              title="{{ n.name }}">
-          <button type="button" class="tpm-focusbtn" data-ng-click="vm.focusOn(n.id); $event.stopPropagation()" data-testid="tpm-focus-btn">Focus</button>
+          <button type="button" class="tpm-focusbtn" title="Show only this record and what it relates to" data-ng-click="vm.focusOn(n.id); $event.stopPropagation()" data-testid="tpm-focus-btn">Focus</button>
           <div class="tpm-name">{{ n.name }}</div>
           <div class="tpm-sub" data-ng-if="n.subtitle">{{ n.subtitle }}</div>
           <div class="tpm-use" data-ng-if="n.kind !== 'profile'">{{ n.uses.count }} device step{{ n.uses.count === 1 ? '' : 's' }}<span data-ng-if="n.kind === 'action'"> &middot; {{ n.profileCount }} profile{{ n.profileCount === 1 ? '' : 's' }}</span></div>
         </div>
-        <div class="tpm-empty" data-ng-if="!col.items.length">None</div>
+        <div class="tpm-skel" data-ng-repeat="i in vm.skeleton" data-ng-if="vm.isLoading(col.kind) && !col.items.length" data-testid="tpm-skel"></div>
+        <div class="tpm-empty" data-ng-if="!col.items.length && !vm.isLoading(col.kind)">None</div>
         </div>
       </div>
     </div>
 
     <div class="tpm-panel" data-ng-if="vm.selectedNode()" data-testid="tpm-detail">
-      <h4 data-testid="tpm-detail-name">{{ vm.selectedNode().name }}</h4>
-      <div class="tpm-sub">{{ vm.kindLabel(vm.selectedNode().kind) }}<span data-ng-if="vm.selectedNode().subtitle"> &middot; {{ vm.selectedNode().subtitle }}</span></div>
+      <div class="tpm-phead">
+        <div>
+          <h4 data-testid="tpm-detail-name">{{ vm.selectedNode().name }}</h4>
+          <div class="tpm-sub">{{ vm.kindLabel(vm.selectedNode().kind) }}<span data-ng-if="vm.selectedNode().subtitle"> &middot; {{ vm.selectedNode().subtitle }}</span></div>
+        </div>
+        <button type="button" class="tpm-btn" data-ng-click="vm.openRecord(vm.selectedNode())" data-testid="tpm-open">Open record</button>
+      </div>
       <div class="tpm-kv" data-ng-if="vm.selectedNode().kind !== 'profile'" data-testid="tpm-usage">
         <b>Usage</b>
+        <span data-ng-if="vm.isLoading('action') || vm.isLoading('usage')">Counting...</span>
         Used by {{ vm.selectedNode().uses.count }} device step{{ vm.selectedNode().uses.count === 1 ? '' : 's' }}<br />
         First used {{ vm.fmt(vm.selectedNode().uses.first) }}<br />
         Last used {{ vm.fmt(vm.selectedNode().uses.last) }}
       </div>
-      <div class="tpm-kv" data-ng-repeat="f in vm.selectedNode().fields" data-testid="tpm-field">
+      <div class="tpm-kv" data-ng-if="vm.detailOf(vm.selectedNode().id).state === 'loading'" data-testid="tpm-detail-loading"><span class="tpm-spin"></span> Loading details...</div>
+      <div class="tpm-kv" data-ng-if="vm.detailOf(vm.selectedNode().id).state === 'error'" data-testid="tpm-detail-error">Could not load the details.</div>
+      <div class="tpm-kv" data-ng-repeat="f in vm.detailOf(vm.selectedNode().id).fields" data-testid="tpm-field">
         <b>{{ f.label }}</b>
-        <pre data-ng-if="f.long">{{ f.value }}</pre>
+        <pre data-ng-if="f.long" data-ng-class="{clamp: vm.isLong(f.value) && !vm.isExpanded(vm.selectedNode().id, f.key)}">{{ f.value }}</pre>
+        <button type="button" class="tpm-more" data-ng-if="f.long && vm.isLong(f.value)" data-ng-click="vm.toggle(vm.selectedNode().id, f.key)" data-testid="tpm-more">{{ vm.isExpanded(vm.selectedNode().id, f.key) ? 'Show less' : 'Show all' }}</button>
         <span data-ng-if="!f.long">{{ f.value }}</span>
       </div>
       <div class="tpm-kv">
@@ -102,7 +150,6 @@
         <button type="button" class="tpm-rel" data-ng-repeat="o in vm.related(vm.selectedNode().id)" data-ng-click="vm.focusOn(o.id)" data-testid="tpm-related">{{ vm.kindLabel(o.kind) }}: {{ o.name }}</button>
         <span class="tpm-sub" data-ng-if="!vm.related(vm.selectedNode().id).length">Nothing related.</span>
       </div>
-      <div class="tpm-kv"><button type="button" class="tpm-btn" data-ng-click="vm.openRecord(vm.selectedNode())" data-testid="tpm-open">Open record</button></div>
     </div>
   </div>
 </div>

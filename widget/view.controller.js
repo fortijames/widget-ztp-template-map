@@ -23,6 +23,7 @@
         link: function (scope, el, attrs) {
           var node = el[0];
           var id = function () { return scope.$eval(attrs.ztpTmDnd); };
+          var over = null;
           node.setAttribute("draggable", "true");
           node.addEventListener("dragstart", function (e) {
             if (e.dataTransfer) { e.dataTransfer.setData("text/plain", id()); e.dataTransfer.effectAllowed = "copyMove"; }
@@ -33,12 +34,24 @@
           });
           node.addEventListener("dragover", function (e) {
             if (scope.$eval(attrs.ztpTmCanDrop, { $id: id() })) { e.preventDefault(); }
+            // Tell the controller which box the pointer is over, once per change
+            // (dragover fires every few ms; entering a child box fires dragleave on this one).
+            if (over !== id()) {
+              over = id();
+              scope.$apply(function () { scope.$eval(attrs.ztpTmOnOver, { $id: over }); });
+            }
+          });
+          node.addEventListener("dragleave", function (e) {
+            if (e.relatedTarget && node.contains(e.relatedTarget)) return;
+            over = null;
+            scope.$apply(function () { scope.$eval(attrs.ztpTmOnLeave, { $id: id() }); });
           });
           node.addEventListener("dragenter", function (e) {
             if (scope.$eval(attrs.ztpTmCanDrop, { $id: id() })) { e.preventDefault(); }
           });
           node.addEventListener("drop", function (e) {
             e.preventDefault();
+            over = null;
             scope.$apply(function () { scope.$eval(attrs.ztpTmOnDrop, { $id: id() }); });
           });
         },
@@ -65,7 +78,9 @@
       selected: null,            // record id shown in the detail panel
       hover: null,
       dragging: null,
+      dropHover: null,           // the box the held record is currently over
       busy: false,
+      pending: null,             // a drop waiting for the analyst's yes: {op, title, detail, yes, plan}
       notice: null,              // {kind: ok|error|info, text}
       columns: [],               // [{kind,label,items:[node]}]
       lines: [],                 // [{key,x1,y1,x2,y2,hot}]
@@ -74,11 +89,31 @@
     var raw = {};                // raw records, keyed by IRI, for relation writes
 
     // ---- load -----------------------------------------------------------------
-    function list(module, relationships) {
-      var url = "/api/3/" + module + "?$limit=" + PAGE + (relationships ? "&$relationships=true" : "");
-      return $http.get(url).then(function (r) {
-        return (r.data && r.data["hydra:member"]) || [];
-      });
+    // Each dataset is its own request and the board redraws as each one lands, so the
+    // first columns appear in about a second instead of waiting for the slowest.
+    // Lists use a projected query (POST /api/query + __selectFields): a plain GET with
+    // $relationships=true pulls every related step record along (18 MB and ~7 s for
+    // the actions on a real box); the projection returns the same links in ~0.6 MB.
+    // The big text fields (scripts, output templates, test data) are NOT in the list;
+    // a single record is read when its box is opened.
+    var LIST_FIELDS = {
+      source: ["name", "uuid", "datakey", "type", "recordTags", "ztpfTemplates", "ztpfAutomationActions"],
+      template: ["name", "uuid", "outputType", "recordTags", "ztpfMetadataSources", "ztpfAutomationActions"],
+      action: ["name", "uuid", "category", "type", "recordTags", "ztpfMetadataSources", "ztpfTemplates"],
+      profile: ["name", "uuid", "recordTags"],
+    };
+    var DATASETS = [
+      { key: "sources", kind: "source", label: "data sources" },
+      { key: "templates", kind: "template", label: "templates" },
+      { key: "actions", kind: "action", label: "actions" },
+      { key: "profiles", kind: "profile", label: "profiles" },
+      { key: "profileSteps", label: "profile links" },
+      { key: "usage", label: "usage" },
+    ];
+    function query(module, fields) {
+      return $http.post("/api/query/" + module + "?$limit=" + PAGE, {
+        logic: "AND", filters: [], sort: [], limit: PAGE, __selectFields: fields,
+      }).then(function (r) { return (r.data && r.data["hydra:member"]) || []; });
     }
     function usageRows() {
       var body = {
@@ -94,30 +129,64 @@
         return (r.data && r.data["hydra:member"]) || [];
       });
     }
+    function request(ds) {
+      if (ds.kind) return query(tm.MODULES[ds.kind], LIST_FIELDS[ds.kind]);
+      if (ds.key === "profileSteps") return query("ztpf_automation_profile_steps", ["stepSequence", "ztpfAutomationActions", "ztpfAutomationProfiles"]);
+      return usageRows();   // a failure is reported in the banner, not swallowed
+    }
+
+    vm.progress = { loading: {}, done: 0, total: DATASETS.length, errors: [] };
+    vm.loadingLabel = "";
+    var data = {};
+    var loadSeq = 0;
+
+    function rebuild() {
+      raw = {};
+      ["sources", "templates", "actions"].forEach(function (k) {
+        (data[k] || []).forEach(function (r) { raw[r["@id"]] = r; });
+      });
+      vm.model = tm.build(data);
+      refresh();
+    }
 
     function load() {
-      vm.state = "loading";
-      $q.all({
-        sources: list(tm.MODULES.source, true),
-        templates: list(tm.MODULES.template, true),
-        actions: list(tm.MODULES.action, true),
-        profiles: list(tm.MODULES.profile, false),
-        profileSteps: list("ztpf_automation_profile_steps", false),
-        usage: usageRows().catch(function () { return []; }),
-      }).then(function (data) {
-        raw = {};
-        ["sources", "templates", "actions"].forEach(function (k) {
-          data[k].forEach(function (r) { raw[r["@id"]] = r; });
+      var seq = ++loadSeq;
+      // Keep the previous lists on screen and swap each one in as its new copy lands. Clearing
+      // them first made the board shrink to a partial set and regrow, which rebuilt every box
+      // (flicker, scroll position lost, a drag in progress dropped).
+      vm.detail = {};
+      vm.state = "ready";
+      vm.error = "";
+      vm.progress = { loading: {}, done: 0, total: DATASETS.length, errors: [] };
+      DATASETS.forEach(function (ds) { vm.progress.loading[ds.key] = true; });
+      vm.loadingLabel = "Loading " + DATASETS.map(function (d) { return d.label; }).join(", ");
+      if (!vm.model) vm.model = tm.build({});
+      refresh();
+      DATASETS.forEach(function (ds) {
+        request(ds).then(function (rows) {
+          if (seq !== loadSeq) return;           // a newer load superseded this one
+          data[ds.key] = rows;
+        }, function (err) {
+          if (seq !== loadSeq) return;
+          data[ds.key] = [];
+          vm.progress.errors.push("Could not load " + ds.label + ": " +
+            ((err && err.data && (err.data.message || err.data["hydra:description"])) || (err && err.status) || "error"));
+        }).then(function () {
+          if (seq !== loadSeq) return;
+          vm.progress.loading[ds.key] = false;
+          vm.progress.done++;
+          var still = DATASETS.filter(function (d) { return vm.progress.loading[d.key]; });
+          vm.loadingLabel = still.length ? "Loading " + still.map(function (d) { return d.label; }).join(", ") : "";
+          rebuild();
         });
-        vm.model = tm.build(data);
-        vm.state = "ready";
-        refresh();
-      }, function (err) {
-        vm.state = "error";
-        vm.error = (err && err.data && (err.data.message || err.data["hydra:description"])) ||
-                   "Could not load the ZTPF records.";
       });
     }
+    vm.isLoading = function (kind) {
+      var ds = DATASETS.filter(function (d) { return d.kind === kind; })[0];
+      return !!(ds && vm.progress.loading[ds.key]);
+    };
+    vm.loadingAny = function () { return vm.progress.done < vm.progress.total; };
+    vm.skeleton = [1, 2, 3, 4, 5];
 
     // ---- view state -----------------------------------------------------------
     function refresh() {
@@ -183,8 +252,29 @@
       return "M" + l.x1 + "," + l.y1 + " C" + l.mid + "," + l.y1 + " " + l.mid + "," + l.y2 + " " + l.x2 + "," + l.y2;
     };
     vm.setHover = function (id) { vm.hover = id; drawLines(); };
-    vm.select = function (id) { vm.selected = (vm.selected === id) ? null : id; drawLines(); };
-    vm.focusOn = function (id) { vm.focus = id; vm.selected = id; refresh(); };
+    vm.select = function (id) {
+      vm.selected = (vm.selected === id) ? null : id;
+      if (vm.selected) loadDetail(vm.selected);
+      drawLines();
+    };
+    // The list carries no scripts. Read the one record (cached) when its box is opened.
+    vm.detail = {};            // id -> {state: loading|ready|error, fields: []}
+    vm.expanded = {};          // "<id>|<field key>" -> true when shown in full
+    function loadDetail(id) {
+      var n = vm.model && vm.model.nodes[id];
+      if (!n || (vm.detail[id] && vm.detail[id].state !== "error")) return;
+      vm.detail[id] = { state: "loading", fields: [] };
+      $http.get(id).then(function (r) {
+        vm.detail[id] = { state: "ready", fields: tm.fieldsFor(n.kind, r.data || {}) };
+      }, function () {
+        vm.detail[id] = { state: "error", fields: [] };
+      });
+    }
+    vm.detailOf = function (id) { return vm.detail[id] || { state: "loading", fields: [] }; };
+    vm.isLong = function (v) { return typeof v === "string" && (v.split("\n").length > 8 || v.length > 600); };
+    vm.toggle = function (id, key) { vm.expanded[id + "|" + key] = !vm.expanded[id + "|" + key]; };
+    vm.isExpanded = function (id, key) { return !!vm.expanded[id + "|" + key]; };
+    vm.focusOn = function (id) { vm.focus = id; vm.selected = id; loadDetail(id); refresh(); };
     vm.clearFocus = function () { vm.focus = null; refresh(); };
     vm.reload = function () { vm.notice = null; load(); };
     vm.focusNode = function () { return vm.focus && vm.model ? vm.model.nodes[vm.focus] : null; };
@@ -205,19 +295,56 @@
     vm.config_newtab = !!$scope.config.openInNewTab;
 
     // ---- drag and drop --------------------------------------------------------
-    vm.dragStart = function (id) { vm.dragging = id; vm.notice = null; };
-    vm.dragEnd = function () { vm.dragging = null; };
+    vm.dragStart = function (id) { vm.dragging = id; vm.dropHover = null; vm.notice = null; };
+    vm.dragEnd = function () { vm.dragging = null; vm.dropHover = null; };
+    vm.overStart = function (id) { vm.dropHover = id; };
+    vm.overEnd = function (id) { if (vm.dropHover === id) vm.dropHover = null; };
+    // The visual state of a box while something is held: target (could accept the
+    // drop), over (the pointer is on an accepting box), refuse (pointer is on a box
+    // that cannot take it), held (the box being dragged).
+    vm.dropState = function (id) {
+      if (!vm.dragging) return "";
+      if (id === vm.dragging) return "held";
+      var ok = vm.canDrop(id);
+      if (vm.dropHover === id) return ok ? "over" : "refuse";
+      return ok ? "target" : "";
+    };
     vm.canDrop = function (targetId) {
       if (!vm.dragging || !vm.model) return false;
       return !!tm.dropPlan(vm.model, vm.dragging, targetId).op;
     };
+    // A drop never writes. It opens a confirmation that says exactly what will happen;
+    // only vm.confirm() performs it.
     vm.drop = function (targetId) {
       var dragId = vm.dragging;
       vm.dragging = null;
+      vm.dropHover = null;
       var plan = tm.dropPlan(vm.model, dragId, targetId);
       if (plan.error) { vm.notice = { kind: "error", text: plan.error }; return; }
-      if (plan.op === "addStep") return addStep(plan);
-      if (plan.op === "link") return linkSource(plan);
+      vm.notice = null;
+      if (plan.op === "addStep") {
+        vm.pending = {
+          op: plan.op, plan: plan, yes: "Add step",
+          title: "Add a step to " + plan.profile.name + "?",
+          detail: "Runs the \"Add Step from Action\" playbook on this profile. Pick \"" + plan.action.name +
+                  "\" in the prompt that opens.",
+        };
+      } else if (plan.op === "link") {
+        vm.pending = {
+          op: plan.op, plan: plan, yes: "Link",
+          title: "Link " + plan.source.name + " to " + plan.target.name + "?",
+          detail: "Adds the data source " + plan.source.name + " to this " + plan.target.kind +
+                  "'s data sources. Nothing is removed.",
+        };
+      }
+    };
+    vm.cancelPending = function () { vm.pending = null; };
+    vm.confirm = function () {
+      var pend = vm.pending;
+      if (!pend || vm.busy) return;
+      vm.pending = null;
+      if (pend.op === "addStep") return addStep(pend.plan);
+      if (pend.op === "link") return linkSource(pend.plan);
     };
 
     function linkSource(plan) {
