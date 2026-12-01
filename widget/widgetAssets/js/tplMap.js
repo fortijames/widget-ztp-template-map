@@ -221,14 +221,31 @@
     return { nodes: nodes, order: order, edges: edges, adj: adj };
   }
 
-  // Focus on one record: itself plus everything one hop away, and for a template
-  // or data source the actions reached through it are NOT pulled in (that is the
-  // next hop): focus is what the record directly relates to.
+  // Focus on one record: its whole chain along the pipeline, not just its direct links.
+  //   data sources -> templates -> actions -> profiles
+  // From the focused record, walk DOWNSTREAM (toward data sources: what it uses) and UPSTREAM
+  // (toward profiles: what uses it), each step to a strictly different rank in the same direction,
+  // to the end. It never turns sideways or back, so it does not fan out through siblings: focusing
+  // a profile shows its actions, their templates and those templates' data sources, but not the
+  // other templates that happen to share one of those data sources.
+  var RANK = { source: 0, template: 1, action: 2, profile: 3 };
   function focusSet(model, id) {
     if (!id || !model.nodes[id]) return null;
     var set = {};
     set[id] = true;
-    model.adj[id].forEach(function (o) { set[o] = true; });
+    [-1, 1].forEach(function (dir) {
+      var seen = {}, stack = [id];
+      seen[id] = true;
+      while (stack.length) {
+        var x = stack.pop();
+        model.adj[x].forEach(function (o) {
+          if (seen[o]) return;
+          var step = RANK[model.nodes[o].kind] - RANK[model.nodes[x].kind];
+          if (step * dir <= 0) return;           // wrong direction (or same rank): stop here
+          seen[o] = true; set[o] = true; stack.push(o);
+        });
+      }
+    });
     return set;
   }
 

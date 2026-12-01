@@ -116,7 +116,57 @@ describe("tplMap focus and filter", () => {
 
   test("focus keeps the record and what it directly relates to", () => {
     expect(names(tm.visibleIds(m, { focus: A("a1") }))).toEqual(["Get ints", "Interfaces", "Other", "Single loopback"]);
-    expect(names(tm.visibleIds(m, { focus: T("t1") }))).toEqual(["Interfaces", "Loopback", "Make loopback"]);
+    // a template also reaches the profile that runs its action
+    expect(names(tm.visibleIds(m, { focus: T("t1") }))).toEqual(["Interfaces", "Loopback", "Make loopback", "Single loopback"]);
+  });
+
+  test("a profile's focus reaches the templates and data sources of its actions", () => {
+    // p1 runs a1 (source s1) and a2 (template t1): neither is linked to the profile directly
+    expect(names(tm.visibleIds(m, { focus: P("p1") }))).toEqual(
+      ["Get ints", "Interfaces", "Loopback", "Make loopback", "Single loopback"]);
+    expect(names(tm.visibleIds(m, { focus: P("p2") }))).toEqual(["Get ints", "Interfaces", "Other"]);
+  });
+
+  test("a data source's focus reaches everything that uses it, to the profiles; an unused one shows alone", () => {
+    expect(names(tm.visibleIds(m, { focus: S("s1") }))).toEqual(
+      ["Get ints", "Interfaces", "Loopback", "Make loopback", "Other", "Single loopback"]);
+    expect(names(tm.visibleIds(m, { focus: S("s2") }))).toEqual(["Unused source"]);   // nothing related
+  });
+
+  // A chain longer than one hop, and siblings that must NOT come along:
+  //   profile P -> action A -> template TA -> source S, and S is also used by template TB (not in P's chain)
+  const chain = () => tm.build({
+    sources: [{ "@id": S("S"), name: "S", ztpfTemplates: [{ "@id": T("TA") }, { "@id": T("TB") }] }],
+    templates: [
+      { "@id": T("TA"), name: "TA", ztpfMetadataSources: [{ "@id": S("S") }], ztpfAutomationActions: [{ "@id": A("A") }] },
+      { "@id": T("TB"), name: "TB", ztpfMetadataSources: [{ "@id": S("S") }], ztpfAutomationActions: [{ "@id": A("B") }] }],
+    actions: [{ "@id": A("A"), name: "A" }, { "@id": A("B"), name: "B" }],
+    profiles: [{ "@id": P("P"), name: "P" }, { "@id": P("Q"), name: "Q" }],
+    profileSteps: [
+      { ztpfAutomationActions: { "@id": A("A") }, ztpfAutomationProfiles: { "@id": P("P") } },
+      { ztpfAutomationActions: { "@id": A("B") }, ztpfAutomationProfiles: { "@id": P("Q") } }],
+  });
+  const chainNames = (focus) => { const c = chain(); return Object.keys(tm.visibleIds(c, { focus })).map((id) => c.nodes[id].name).sort(); };
+
+  test("focus follows the chain all the way: a profile reaches its action, template and the template's data source", () => {
+    expect(chainNames(P("P"))).toEqual(["A", "P", "S", "TA"]);
+  });
+
+  test("...and does not fan out sideways: the other template sharing that source stays out", () => {
+    expect(chainNames(P("P"))).not.toContain("TB");
+    expect(chainNames(P("P"))).not.toContain("Q");
+  });
+
+  test("a data source reaches every template, action and profile that uses it, to the end", () => {
+    expect(chainNames(S("S"))).toEqual(["A", "B", "P", "Q", "S", "TA", "TB"]);
+  });
+
+  test("a template reaches its data sources and, through its actions, its profiles; not its sibling templates", () => {
+    expect(chainNames(T("TA"))).toEqual(["A", "P", "S", "TA"]);
+  });
+
+  test("an action's focus is unchanged: it already has sources, templates and profiles directly", () => {
+    expect(names(tm.visibleIds(m, { focus: A("a1") }))).toEqual(["Get ints", "Interfaces", "Other", "Single loopback"]);
   });
 
   test("an unrelated record drops out of a focus", () => {
