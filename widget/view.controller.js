@@ -24,7 +24,6 @@
           var node = el[0];
           var id = function () { return scope.$eval(attrs.ztpTmDnd); };
           var over = null;
-          node.setAttribute("draggable", "true");
           node.addEventListener("dragstart", function (e) {
             if (e.dataTransfer) { e.dataTransfer.setData("text/plain", id()); e.dataTransfer.effectAllowed = "copyMove"; }
             scope.$apply(function () { scope.$eval(attrs.ztpTmOnDrag, { $id: id() }); });
@@ -251,6 +250,14 @@
     vm.curve = function (l) {
       return "M" + l.x1 + "," + l.y1 + " C" + l.mid + "," + l.y1 + " " + l.mid + "," + l.y2 + " " + l.x2 + "," + l.y2;
     };
+    // The filters are the text box and the kind pills. Focus has its own "Show all".
+    vm.filtersActive = function () {
+      return !!(vm.text && vm.text.trim()) || tm.KINDS.some(function (k) { return vm.kinds[k] === false; });
+    };
+    vm.clearFilters = function () {
+      vm.text = "";
+      tm.KINDS.forEach(function (k) { vm.kinds[k] = true; });
+    };
     vm.setHover = function (id) { vm.hover = id; drawLines(); };
     vm.select = function (id) {
       vm.selected = (vm.selected === id) ? null : id;
@@ -295,7 +302,14 @@
     vm.config_newtab = !!$scope.config.openInNewTab;
 
     // ---- drag and drop --------------------------------------------------------
-    vm.dragStart = function (id) { vm.dragging = id; vm.dropHover = null; vm.notice = null; };
+    vm.canDrag = function (id) {
+      var n = vm.model && vm.model.nodes[id];
+      return !!n && tm.canDrag(n.kind);
+    };
+    vm.dragStart = function (id) {
+      if (!vm.canDrag(id)) return;      // a template or profile has nowhere to be dropped
+      vm.dragging = id; vm.dropHover = null; vm.notice = null;
+    };
     vm.dragEnd = function () { vm.dragging = null; vm.dropHover = null; };
     vm.overStart = function (id) { vm.dropHover = id; };
     vm.overEnd = function (id) { if (vm.dropHover === id) vm.dropHover = null; };

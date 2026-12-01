@@ -254,6 +254,11 @@
     return out;
   }
 
+  // Only a record that can be dropped on something is draggable: a data source (onto a template
+  // or action) and an action (onto a profile). Templates and profiles have nowhere to go.
+  var DRAGGABLE = { source: true, action: true };
+  function canDrag(kind) { return !!DRAGGABLE[kind]; }
+
   // What a drop means. Returns {op, ...} or {error}.
   //   action  -> profile : run the "Add Step from Action" playbook on the profile
   //   source  -> template|action : add the source to that record's relation
@@ -282,6 +287,7 @@
 
   return {
     MODULES: MODULES, KINDS: KINDS, KIND_LABEL: KIND_LABEL,
+    canDrag: canDrag,
     build: build, focusSet: focusSet, visibleIds: visibleIds,
     dropPlan: dropPlan, formatTime: formatTime, iriOf: iriOf, toSeconds: ts,
     fieldsFor: function (kind, rec) { return BUILDERS[kind](rec || {}).fields; },

@@ -167,3 +167,12 @@ describe("tplMap.formatTime", () => {
   test("never for empty", () => expect(tm.formatTime(null)).toBe("never"));
   test("a date for a value", () => expect(tm.formatTime(1790619478)).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d$/));
 });
+
+describe("tplMap.canDrag", () => {
+  test("only data sources and actions can be picked up", () => {
+    expect(tm.canDrag("source")).toBe(true);
+    expect(tm.canDrag("action")).toBe(true);
+    expect(tm.canDrag("template")).toBe(false);
+    expect(tm.canDrag("profile")).toBe(false);
+  });
+});

@@ -24,13 +24,14 @@
 .tpm-col{position:relative;z-index:1;display:flex;flex-direction:column;gap:8px;min-width:0}
 .tpm-colbody{display:flex;flex-direction:column;gap:8px;max-height:72vh;overflow-y:auto;padding-right:2px}
 .tpm-colhead{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--tpm-mute)}
-.tpm-box{background:var(--tpm-card);border:1px solid var(--tpm-line);border-left:4px solid var(--tpm-mute);border-radius:4px;padding:6px 8px;cursor:grab;user-select:none}
+.tpm-box{background:var(--tpm-card);border:1px solid var(--tpm-line);border-left:4px solid var(--tpm-mute);border-radius:4px;padding:6px 8px;cursor:pointer;user-select:none}
+.tpm-box[draggable=true]{cursor:grab}
 .tpm-box[data-kind=source]{border-left-color:var(--tpm-source)}.tpm-box[data-kind=template]{border-left-color:var(--tpm-template)}
 .tpm-box[data-kind=action]{border-left-color:var(--tpm-action)}.tpm-box[data-kind=profile]{border-left-color:var(--tpm-profile)}
 .tpm-box.sel{outline:2px solid var(--tpm-focus)}.tpm-box.focus{outline:2px solid var(--tpm-focus);background:#223045}
-.tpm-box.target{outline:2px dashed #7bdc8a;outline-offset:1px;background:#1b2a26}
-.tpm-box.over{outline:3px solid #46e070;outline-offset:1px;background:#1f4a35;box-shadow:0 0 0 4px rgba(70,224,112,.25),0 0 14px rgba(70,224,112,.55);transform:scale(1.02)}
-.tpm-box.refuse{outline:3px solid #ff5c5c;outline-offset:1px;background:#3a2023;cursor:not-allowed}
+.tpm-box.target{border-top-color:#3c8f5a;border-right-color:#3c8f5a;border-bottom-color:#3c8f5a;background:#1a2a24}
+.tpm-box.over{outline:2px solid #46e070;outline-offset:0;background:#1f4a35;box-shadow:0 0 12px rgba(70,224,112,.5)}
+.tpm-box.refuse{outline:2px solid #ff5c5c;outline-offset:0;background:#3a2023;cursor:not-allowed}
 .tpm-box.held{opacity:.45}
 .tpm-box{transition:background .08s,box-shadow .08s}
 .tpm-name{font-weight:600;word-break:break-word}.tpm-sub{color:var(--tpm-mute);font-size:11px}
@@ -70,6 +71,7 @@
     <button type="button" class="tpm-chip" data-ng-repeat="k in vm.kindList" data-kind="{{ k.kind }}"
             data-ng-class="{on: vm.kinds[k.kind]}" data-ng-click="vm.kinds[k.kind] = !vm.kinds[k.kind]"
             data-testid="tpm-kind-{{ k.kind }}">{{ k.label }}</button>
+    <button type="button" class="tpm-btn" data-ng-if="vm.filtersActive()" data-ng-click="vm.clearFilters()" data-testid="tpm-clear-filters">Clear filters</button>
     <button type="button" class="tpm-btn" data-ng-click="vm.reload()" data-testid="tpm-reload">Refresh</button>
   </div>
 
@@ -108,7 +110,7 @@
              data-node-id="{{ n.id }}" data-kind="{{ n.kind }}" data-testid="tpm-node"
              data-ng-class="[vm.selected === n.id ? 'sel' : '', vm.focus === n.id ? 'focus' : '', vm.dropState(n.id)]" data-drop-state="{{ vm.dropState(n.id) }}"
              data-ng-click="vm.select(n.id)" data-ng-mouseenter="vm.setHover(n.id)" data-ng-mouseleave="vm.setHover(null)"
-             data-ztp-tm-dnd="n.id" data-ztp-tm-on-drag="vm.dragStart($id)" data-ztp-tm-on-drag-end="vm.dragEnd()"
+             data-ng-attr-draggable="{{ vm.canDrag(n.id) ? 'true' : 'false' }}" data-ztp-tm-dnd="n.id" data-ztp-tm-on-drag="vm.dragStart($id)" data-ztp-tm-on-drag-end="vm.dragEnd()"
              data-ztp-tm-can-drop="vm.canDrop($id)" data-ztp-tm-on-over="vm.overStart($id)" data-ztp-tm-on-leave="vm.overEnd($id)" data-ztp-tm-on-drop="vm.drop($id)"
              title="{{ n.name }}">
           <button type="button" class="tpm-focusbtn" title="Show only this record and what it relates to" data-ng-click="vm.focusOn(n.id); $event.stopPropagation()" data-testid="tpm-focus-btn">Focus</button>

@@ -68,8 +68,8 @@ describe("ztpTemplateMap view controller", () => {
 
   test("a bad drop sets an error notice and sends nothing", () => {
     const { vm, $httpBackend } = boot();
-    vm.dragStart(P("p1"));
-    vm.drop(A("a1"));
+    vm.dragStart(A("a1"));
+    vm.drop(T("t1"));                                // an action cannot be dropped on a template
     expect(vm.notice.kind).toBe("error");
     $httpBackend.verifyNoOutstandingRequest();
   });
@@ -177,8 +177,8 @@ describe("ztpTemplateMap view controller", () => {
 
   test("a refused drop opens no confirmation", () => {
     const { vm } = boot();
-    vm.dragStart(P("p1"));
-    vm.drop(A("a1"));
+    vm.dragStart(A("a1"));
+    vm.drop(T("t1"));
     expect(vm.pending).toBe(null);
     expect(vm.notice.kind).toBe("error");
   });
@@ -244,5 +244,39 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.isExpanded(T("t1"), "script")).toBe(true);
     vm.toggle(T("t1"), "script");
     expect(vm.isExpanded(T("t1"), "script")).toBe(false);
+  });
+
+  test("a template or a profile cannot be picked up at all", () => {
+    const { vm } = boot();
+    expect(vm.canDrag(T("t1"))).toBe(false);
+    expect(vm.canDrag(P("p1"))).toBe(false);
+    expect(vm.canDrag(A("a1"))).toBe(true);
+    expect(vm.canDrag(S("s1"))).toBe(true);
+    vm.dragStart(T("t1"));
+    expect(vm.dragging).toBe(null);
+    expect(vm.dropState(P("p1"))).toBe("");          // nothing lights up
+    vm.dragStart(S("s1"));
+    expect(vm.dragging).toBe(S("s1"));
+  });
+
+  test("clear filters appears only while a filter is set, and resets the text and every pill", () => {
+    const { vm, $scope } = boot();
+    expect(vm.filtersActive()).toBe(false);
+    vm.text = "  ";                                   // blank text is not a filter
+    expect(vm.filtersActive()).toBe(false);
+    vm.text = "tpl";
+    expect(vm.filtersActive()).toBe(true);
+    vm.kinds.profile = false;
+    vm.clearFilters();
+    expect(vm.text).toBe("");
+    expect(vm.kinds).toEqual({ source: true, template: true, action: true, profile: true });
+    expect(vm.filtersActive()).toBe(false);
+    vm.kinds.action = false;                           // a pill alone counts
+    expect(vm.filtersActive()).toBe(true);
+    $scope.$digest();
+    expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 0, 1]);
+    vm.clearFilters();
+    $scope.$digest();
+    expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 1, 1]);
   });
 });
