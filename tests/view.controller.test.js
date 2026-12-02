@@ -420,4 +420,106 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.relWord("source", 1)).toBe("data source");
     expect(vm.relLabel("template", 2)).toBe("2 related templates");
   });
+
+  describe("detail placement", () => {
+    const KEY = "ztpTemplateMap.placement";
+    beforeEach(() => window.localStorage.removeItem(KEY));
+    afterAll(() => window.localStorage.removeItem(KEY));
+
+    test("defaults to side, stores a choice, and ignores unknown values", () => {
+      const { vm } = boot();
+      expect(vm.placement).toBe("side");
+      vm.setPlacement("dock");
+      expect(vm.placement).toBe("dock");
+      vm.setPlacement("bogus");
+      expect(vm.placement).toBe("dock");
+      expect(window.localStorage.getItem(KEY)).toBe("dock");
+    });
+
+    test("a stored choice is used after a reload; garbage falls back to side", () => {
+      window.localStorage.setItem(KEY, "anchored");
+      expect(boot().vm.placement).toBe("anchored");
+    });
+
+    test("an unknown stored value falls back to side", () => {
+      window.localStorage.setItem(KEY, "elsewhere");
+      expect(boot().vm.placement).toBe("side");
+    });
+
+    function evAt(root, card) {
+      return { currentTarget: Object.assign(card, { closest: () => root }) };
+    }
+    const rect = (x, y, w, h) => ({ left: x, top: y, right: x + w, bottom: y + h, width: w, height: h });
+
+    test("the popover opens to the right of a card that has room, level with it", () => {
+      const { vm } = boot();
+      vm.setPlacement("anchored");
+      const root = { getBoundingClientRect: () => rect(0, 0, 1400, 900) };
+      const card = { getBoundingClientRect: () => rect(100, 200, 260, 60) };
+      vm.select(T("t1"), evAt(root, card));
+      expect(vm.panelStyle()).toEqual({ left: "372px", top: "200px", right: "auto", maxHeight: "696px" });
+    });
+
+    test("with no room on the right it flips to the left of the card", () => {
+      const { vm } = boot();
+      vm.setPlacement("anchored");
+      const root = { getBoundingClientRect: () => rect(0, 0, 1000, 900) };
+      const card = { getBoundingClientRect: () => rect(700, 100, 260, 60) };
+      vm.select(T("t1"), evAt(root, card));
+      expect(vm.panelStyle().left).toBe(700 - 12 - 380 + "px");
+    });
+
+    test("the popover never leaves the widget, and other placements carry no inline position", () => {
+      const { vm } = boot();
+      vm.setPlacement("anchored");
+      const root = { getBoundingClientRect: () => rect(0, 0, 500, 900) };       // too narrow for either side
+      const card = { getBoundingClientRect: () => rect(100, 50, 260, 60) };
+      vm.select(T("t1"), evAt(root, card));
+      const left = parseInt(vm.panelStyle().left, 10);
+      expect(left).toBeGreaterThanOrEqual(4);
+      expect(left + 380).toBeLessThanOrEqual(500 - 4 + 0.5);
+      vm.setPlacement("side");
+      expect(vm.panelStyle()).toEqual({});
+    });
+
+    test("on a short board the popover is clamped to the widget's height, never hanging below it", () => {
+      const { vm } = boot();
+      vm.setPlacement("anchored");
+      const root = { getBoundingClientRect: () => rect(0, 0, 1400, 400) };          // a focused view: three cards
+      const card = { getBoundingClientRect: () => rect(100, 300, 260, 60) };
+      vm.select(T("t1"), evAt(root, card));
+      const st = vm.panelStyle();
+      const top = parseInt(st.top, 10), maxH = parseInt(st.maxHeight, 10);
+      expect(top + maxH).toBeLessThanOrEqual(400);                                   // inside the widget
+      expect(maxH).toBeGreaterThanOrEqual(356);                                      // still usable
+    });
+
+    test("selecting without an event (keyboard, code) leaves no anchor and does not throw", () => {
+      const { vm } = boot();
+      vm.setPlacement("anchored");
+      expect(() => vm.select(T("t1"))).not.toThrow();
+      expect(vm.panelStyle()).toEqual({});
+    });
+  });
+
+  test("new layouts are offered, and health and trend helpers read the model", () => {
+    const { vm } = boot();
+    expect(vm.layouts.map((l) => l.id)).toEqual(["pulse", "runs", "links", "health", "trend", "steps"]);
+    const prof = vm.model.nodes[P("p1")];
+    expect(vm.railClass(prof)).toBe("rail-ok");                       // its one run completed
+    expect(vm.healthText(prof)).toBe("Healthy");
+    const idle = vm.model.nodes[S("s2")];
+    expect(vm.healthText(idle)).toBe("Unused");
+    expect(vm.railClass(idle)).toBe("rail-none");
+    expect(vm.barH(0, 5)).toBe(1);
+    expect(vm.barH(5, 5)).toBe(28);
+    expect(vm.barH(1, 100)).toBe(3);                                  // never invisible
+  });
+
+  test("a profile with no attributed runs says so honestly", () => {
+    const { vm } = boot();
+    expect(vm.noRunsText({ actionRuns: { runCount: 0 } })).toBe("No runs");
+    expect(vm.noRunsText({ actionRuns: { runCount: 15 } })).toBe("None tied to this profile; its actions ran 15 times");
+    expect(vm.noRunsText({ actionRuns: { runCount: 1 } })).toBe("None tied to this profile; its actions ran 1 time");
+  });
 });

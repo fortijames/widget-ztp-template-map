@@ -279,6 +279,9 @@
       { id: "pulse", label: "Pulse", hint: "Big number, usage bar, how recently it was used" },
       { id: "runs", label: "Runs", hint: "A strip of the latest run results" },
       { id: "links", label: "Links", hint: "Colour-coded counts of what each record connects to" },
+      { id: "health", label: "Health", hint: "The rail shows the last run's outcome, red where it failed" },
+      { id: "trend", label: "Trend", hint: "Runs per week over the last 12 weeks" },
+      { id: "steps", label: "Steps", hint: "A profile's steps as a stack of chips" },
     ];
     function savedLayout() {
       var v = null;
@@ -286,6 +289,24 @@
       return vm.layouts.some(function (l) { return l.id === v; }) ? v : "pulse";
     }
     vm.layout = savedLayout();
+    // Where the detail card opens: beside the board (side), next to the clicked card (anchored), or a bar along the bottom (dock).
+    var PLACE_KEY = "ztpTemplateMap.placement";
+    vm.placements = [
+      { id: "side", label: "Side", hint: "Floats over the right edge of the board" },
+      { id: "anchored", label: "Popover", hint: "Opens next to the card you clicked" },
+      { id: "dock", label: "Dock", hint: "A bar along the bottom, details side by side" },
+    ];
+    vm.placement = (function () {
+      var v = null;
+      try { v = window.localStorage.getItem(PLACE_KEY); } catch (e) { /* storage blocked: use the default */ }
+      return vm.placements.some(function (p) { return p.id === v; }) ? v : "side";
+    })();
+    vm.setPlacement = function (id) {
+      if (!vm.placements.some(function (p) { return p.id === id; })) return;
+      vm.placement = id;
+      try { window.localStorage.setItem(PLACE_KEY, id); } catch (e) { /* applied, not stored */ }
+      drawLines();
+    };
     vm.setLayout = function (id) {
       if (!vm.layouts.some(function (l) { return l.id === id; })) return;
       vm.layout = id;
@@ -293,6 +314,37 @@
     };
     var GLYPH = { source: "S", template: "T", action: "A", profile: "P" };
     vm.glyph = function (k) { return GLYPH[k]; };
+    // Health: the card's rail takes the last run's outcome; records with no runs use how recently they were used.
+    vm.railClass = function (n) {
+      if (n.runs.runCount) {
+        var c = vm.statusClass(n.runs.list[0].status);
+        return "rail-" + (c || "none");
+      }
+      return "rail-" + vm.fresh(n);
+    };
+    vm.healthText = function (n) {
+      if (n.runs.runCount) {
+        var st = n.runs.list[0].status;
+        var head = st === "Fail" ? "Last run failed" : st === "Complete" ? "Healthy" : st === "Running" ? "Running now" : st;
+        return head + (n.fails ? " \u00b7 " + n.fails + " of " + n.strip.length + " recent failed" : "");
+      }
+      var f = vm.fresh(n);
+      return f === "fresh" ? "Active" : f === "warm" ? "Quiet" : f === "cold" ? "Stale" : (n.kind === "profile" ? vm.noRunsText(n) : "Unused");
+    };
+    vm.healthSub = function (n) {
+      if (n.runs.runCount) return n.runs.runCount + " run" + (n.runs.runCount === 1 ? "" : "s") + " on " + n.runs.deviceCount + " device" + (n.runs.deviceCount === 1 ? "" : "s") + ", " + vm.ago(n.runs.last);
+      return n.weight ? n.weight + " device step" + (n.weight === 1 ? "" : "s") + ", " + vm.ago(vm.lastOf(n)) : "";
+    };
+    vm.barH = function (count, peak) { return count && peak ? Math.max(3, Math.round(28 * count / peak)) : 1; };
+    // A profile whose own runs were not attributed may still have actions that ran: do not say "no runs".
+    vm.noRunsText = function (n) {
+      return n.actionRuns && n.actionRuns.runCount
+        ? "None tied to this profile; its actions ran " + n.actionRuns.runCount + " time" + (n.actionRuns.runCount === 1 ? "" : "s")
+        : "No runs";
+    };
+    vm.probableTip = function (n) {
+      return n.runs.probableCount + " of these runs are probable: their steps match the start of this profile's steps, which have changed since";
+    };
     var WORD = { source: ["data source", "data sources"], template: ["template", "templates"], action: ["action", "actions"], profile: ["profile", "profiles"] };
     vm.relWord = function (kind, n) { return WORD[kind][n === 1 ? 0 : 1]; };
     vm.relLabel = function (kind, n) { return n + " related " + vm.relWord(kind, n); };
@@ -310,7 +362,7 @@
       var parts = [n.name];
       if (n.subtitle) parts.push(n.subtitle);
       if (n.kind === "profile") {
-        parts.push(n.runs.runCount ? n.runs.runCount + " runs on " + n.runs.deviceCount + " devices, last " + vm.day(n.runs.last) : "No matched runs");
+        parts.push(n.runs.runCount ? n.runs.runCount + " runs on " + n.runs.deviceCount + " devices, last " + vm.day(n.runs.last) : vm.noRunsText(n));
       } else {
         parts.push(n.uses.count ? n.uses.count + " device steps" + (n.uses.last ? ", last " + vm.day(n.uses.last) : "") : "Unused");
         if (n.kind === "action") parts.push(n.profileCount + " profile" + (n.profileCount === 1 ? "" : "s"));
@@ -325,10 +377,34 @@
       tm.KINDS.forEach(function (k) { vm.kinds[k] = true; });
     };
     vm.setHover = function (id) { vm.hover = id; drawLines(); };
-    vm.select = function (id) {
+    vm.select = function (id, ev) {
       vm.selected = (vm.selected === id) ? null : id;
-      if (vm.selected) { vm.historyOpen = false; loadDetail(vm.selected); }
+      if (vm.selected) { vm.historyOpen = false; placeNear(ev); loadDetail(vm.selected); }
       drawLines();
+    };
+    // Anchored popover: open beside the clicked card, on whichever side has room, kept inside the widget.
+    var PANEL_W = 380, PANEL_GAP = 12, PANEL_H = 460, PANEL_MIN_H = 360;
+    function placeNear(ev) {
+      vm.anchor = null;
+      var card = ev && ev.currentTarget;
+      var root = card && card.closest && card.closest(".tpm");
+      if (!root || !card.getBoundingClientRect) return;
+      var c = root.getBoundingClientRect(), r = card.getBoundingClientRect();
+      var left = r.right + PANEL_GAP - c.left;
+      if (left + PANEL_W > c.width) left = r.left - PANEL_GAP - PANEL_W - c.left;          // no room on the right: flip
+      left = Math.max(4, Math.min(left, c.width - PANEL_W - 4));
+      var top = r.top - c.top;
+      var room = (window.innerHeight || 0) - c.top - PANEL_H;                                // keep it on screen
+      if (c.top < window.innerHeight && top > room) top = Math.max(0, room);
+      // Never taller than the widget: a popover hanging below a short board grew the page and shifted the
+      // columns. Keep a workable height, and let the panel scroll inside if the board is short.
+      if (c.height - top - 4 < PANEL_MIN_H) top = Math.max(0, c.height - PANEL_MIN_H - 4);
+      var maxH = Math.max(200, Math.round(c.height - top - 4));
+      vm.anchor = { left: Math.round(left), top: Math.max(0, Math.round(top)), maxH: maxH };
+    }
+    vm.panelStyle = function () {
+      return vm.placement === "anchored" && vm.anchor
+        ? { left: vm.anchor.left + "px", top: vm.anchor.top + "px", right: "auto", maxHeight: vm.anchor.maxH + "px" } : {};
     };
     vm.closeDetail = function () { vm.selected = null; drawLines(); };
     // Esc backs out one layer: a confirmation, then the history, then the detail card.
@@ -341,7 +417,20 @@
       });
     }
     $window.document.addEventListener("keydown", onKey);
-    $scope.$on("$destroy", function () { $window.document.removeEventListener("keydown", onKey); });
+    // A popover closes when you click away from it (a click on a card still selects that card).
+    function onAway(e) {
+      if (vm.placement !== "anchored" || (!vm.selected && !vm.historyOpen) || vm.pending) return;
+      var t = e.target;
+      if (!t || !t.closest || t.closest(".tpm-panel") || t.closest(".tpm-box") || t.closest(".tpm-head")) return;
+      if (!t.closest(".tpm")) return;                       // only clicks inside this widget
+      $scope.$apply(function () { vm.selected = null; vm.historyOpen = false; });
+      drawLines();
+    }
+    $window.document.addEventListener("click", onAway);
+    $scope.$on("$destroy", function () {
+      $window.document.removeEventListener("keydown", onKey);
+      $window.document.removeEventListener("click", onAway);
+    });
     // The list carries no scripts. Read the one record (cached) when its box is opened.
     vm.detail = {};            // id -> {state: loading|ready|error, fields: []}
     vm.expanded = {};          // "<id>|<field key>" -> true when shown in full

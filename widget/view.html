@@ -46,6 +46,11 @@
 .tpm-name .tpm-dot{margin-right:6px;vertical-align:1px}
 .tpm-one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .tpm-box:hover{background:#222a36}
+.tpm-p-anchored .tpm-overlay,.tpm-p-dock .tpm-overlay{position:static;width:0;height:0;margin:0 0 0 -12px;order:0}   /* the negative margin cancels the flex gap: opening a card must not narrow the board */
+.tpm-p-anchored .tpm-panel{position:absolute;right:0;top:0;border-color:var(--tpm-focus)}
+.tpm-p-dock .tpm-panel{position:fixed;left:12px;right:12px;bottom:12px;top:auto;width:auto;max-height:42vh;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));column-gap:20px;align-content:start;border-color:var(--tpm-focus)}
+.tpm-p-dock .tpm-panel .tpm-phead{grid-column:1/-1}
+.tpm-p-dock.tpm-has-panel{padding-bottom:calc(42vh + 24px)}
 .tpm-seg{display:inline-flex;border:1px solid var(--tpm-line);border-radius:4px;overflow:hidden}
 .tpm-seg button{background:var(--tpm-card);color:var(--tpm-mute);border:0;border-right:1px solid var(--tpm-line);padding:3px 9px;cursor:pointer}
 .tpm-seg button:last-child{border-right:0}
@@ -62,6 +67,8 @@
 .tpm-box[data-kind=source] .tpm-meter i{background:var(--tpm-source)}.tpm-box[data-kind=template] .tpm-meter i{background:var(--tpm-template)}
 .tpm-box[data-kind=action] .tpm-meter i{background:var(--tpm-action)}.tpm-box[data-kind=profile] .tpm-meter i{background:var(--tpm-profile)}
 .tpm-cap{color:var(--tpm-mute);font-size:11px;margin-top:4px}
+.tpm-prob{color:#e0b341;cursor:help}
+.tpm-run .tpm-tilde{color:#e0b341;cursor:help}
 .tpm-last{margin-left:auto;font-size:11px;color:var(--tpm-mute)}
 .tpm-cap .tpm-last{margin-left:6px}
 .tpm-last i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:#5d6a7d}
@@ -71,6 +78,21 @@
 .tpm-strip{display:flex;gap:2px;align-items:flex-end}
 .tpm-strip i{flex:1;max-width:14px;height:14px;border-radius:2px;background:#6b778a}
 .tpm-strip i.ok{background:#3fcf7a}.tpm-strip i.bad{background:#ff5c5c}.tpm-strip i.run{background:#4aa3ff}
+.tpm-hstat{font-weight:600;font-size:13px}
+.tpm-hstat.rail-ok{color:#3fcf7a}.tpm-hstat.rail-bad{color:#ff5c5c}.tpm-hstat.rail-run{color:#4aa3ff}
+.tpm-hstat.rail-fresh{color:#3fcf7a}.tpm-hstat.rail-warm{color:#e0b341}.tpm-hstat.rail-cold,.tpm-hstat.rail-none{color:var(--tpm-mute)}
+.tpm-l-health .tpm-box{border-left-width:6px}
+.tpm-l-health .tpm-box.rail-ok{border-left-color:#3fcf7a}.tpm-l-health .tpm-box.rail-bad{border-left-color:#ff5c5c;background:#2a1d21}
+.tpm-l-health .tpm-box.rail-run{border-left-color:#4aa3ff}.tpm-l-health .tpm-box.rail-fresh{border-left-color:#3fcf7a}
+.tpm-l-health .tpm-box.rail-warm{border-left-color:#e0b341}.tpm-l-health .tpm-box.rail-cold,.tpm-l-health .tpm-box.rail-none{border-left-color:#4a5567}
+.tpm-spark{display:block;width:100%;height:28px}
+.tpm-spark rect{fill:var(--tpm-mute)}
+.tpm-box[data-kind=source] .tpm-spark rect{fill:var(--tpm-source)}.tpm-box[data-kind=template] .tpm-spark rect{fill:var(--tpm-template)}
+.tpm-box[data-kind=action] .tpm-spark rect{fill:var(--tpm-action)}.tpm-box[data-kind=profile] .tpm-spark rect{fill:var(--tpm-profile)}
+.tpm-steps{display:flex;flex-direction:column;gap:3px}
+.tpm-step{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#262e3b;border-radius:3px;padding:1px 6px;font-size:11px;color:#c4cddb}
+.tpm-step b{display:inline-block;min-width:14px;margin-right:5px;color:var(--tpm-profile)}
+.tpm-step.more{background:transparent;color:var(--tpm-mute);padding-left:2px}
 .tpm-linksbody{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .tpm-rb{border-radius:9px;padding:0 8px;font-size:11px;line-height:18px;border:1px solid currentColor}
 .tpm-rb b{font-weight:700}
@@ -118,7 +140,7 @@
 .tpm-rel{display:block;background:none;border:0;color:var(--tpm-focus);cursor:pointer;padding:1px 0;text-align:left}
 .tpm-empty,.tpm-state{color:var(--tpm-mute);padding:20px}
 </style>
-<div class="tpm" data-ng-class="'tpm-l-' + vm.layout" data-testid="tpm-root">
+<div class="tpm" data-ng-class="['tpm-l-' + vm.layout, 'tpm-p-' + vm.placement, (vm.selectedNode() || vm.historyOpen) ? 'tpm-has-panel' : '']" data-testid="tpm-root">
   <div class="tpm-head">
     <span class="tpm-title" data-testid="tpm-title">{{ config.title }}</span>
     <input class="tpm-search" type="text" placeholder="Filter by name or tag" data-ng-model="vm.text" data-testid="tpm-search" />
@@ -127,6 +149,9 @@
             data-testid="tpm-kind-{{ k.kind }}">{{ k.label }}</button>
     <span class="tpm-seg" role="group" aria-label="Card layout" data-testid="tpm-layouts">
       <button type="button" data-ng-repeat="l in vm.layouts" data-ng-class="{on: vm.layout === l.id}" data-ng-click="vm.setLayout(l.id)" title="{{ l.hint }}" data-testid="tpm-layout-{{ l.id }}">{{ l.label }}</button>
+    </span>
+    <span class="tpm-seg" role="group" aria-label="Where details open" data-testid="tpm-placements">
+      <button type="button" data-ng-repeat="p in vm.placements" data-ng-class="{on: vm.placement === p.id}" data-ng-click="vm.setPlacement(p.id)" title="{{ p.hint }}" data-testid="tpm-place-{{ p.id }}">{{ p.label }}</button>
     </span>
     <button type="button" class="tpm-btn" data-ng-class="{active: vm.historyOpen}" data-ng-click="vm.openHistory()" data-testid="tpm-history-btn">Recent changes</button>
     <button type="button" class="tpm-btn" data-ng-if="vm.filtersActive()" data-ng-click="vm.clearFilters()" data-testid="tpm-clear-filters">Clear filters</button>
@@ -166,8 +191,8 @@
         <div class="tpm-colbody" data-testid="tpm-colbody-{{ col.kind }}">
         <div class="tpm-box" data-ng-repeat="n in col.items track by n.id"
              data-node-id="{{ n.id }}" data-kind="{{ n.kind }}" data-testid="tpm-node"
-             data-ng-class="[vm.selected === n.id ? 'sel' : '', vm.focus === n.id ? 'focus' : '', vm.dropState(n.id)]" data-drop-state="{{ vm.dropState(n.id) }}"
-             data-ng-click="vm.select(n.id)" data-ng-mouseenter="vm.setHover(n.id)" data-ng-mouseleave="vm.setHover(null)"
+             data-ng-class="[vm.selected === n.id ? 'sel' : '', vm.focus === n.id ? 'focus' : '', vm.dropState(n.id), vm.layout === 'health' ? vm.railClass(n) : '']" data-drop-state="{{ vm.dropState(n.id) }}"
+             data-ng-click="vm.select(n.id, $event)" data-ng-mouseenter="vm.setHover(n.id)" data-ng-mouseleave="vm.setHover(null)"
              data-ng-attr-draggable="{{ vm.canDrag(n.id) ? 'true' : 'false' }}" data-ztp-tm-dnd="n.id" data-ztp-tm-on-drag="vm.dragStart($id)" data-ztp-tm-on-drag-end="vm.dragEnd()"
              data-ztp-tm-can-drop="vm.canDrop($id)" data-ztp-tm-on-over="vm.overStart($id)" data-ztp-tm-on-leave="vm.overEnd($id)" data-ztp-tm-on-drop="vm.drop($id)"
              title="{{ vm.cardTip(n) }}">
@@ -180,11 +205,11 @@
               <div class="tpm-bignum">
                 <b data-ng-if="n.weight">{{ n.weight }}</b>
                 <span data-ng-if="n.weight">{{ n.kind === 'profile' ? (n.weight === 1 ? 'run' : 'runs') : (n.weight === 1 ? 'device step' : 'device steps') }}</span>
-                <span class="tpm-pill none" data-ng-if="!n.weight">{{ n.kind === 'profile' ? 'No matched runs' : 'Unused' }}</span>
+                <span class="tpm-pill none" data-ng-if="!n.weight">{{ n.kind === 'profile' ? vm.noRunsText(n) : 'Unused' }}</span>
                 <span class="tpm-last {{ vm.fresh(n) }}" data-ng-if="n.weight"><i></i>{{ vm.ago(vm.lastOf(n)) }}</span>
               </div>
               <div class="tpm-meter" data-ng-if="n.weight" title="{{ vm.shareTip(n) }}"><i style="width:{{ n.share * 100 }}%"></i></div>
-              <div class="tpm-cap" data-ng-if="n.kind === 'profile' && n.runs.runCount"><span data-testid="tpm-card-runs">{{ n.runs.runCount }} run{{ n.runs.runCount === 1 ? '' : 's' }} on {{ n.runs.deviceCount }} device{{ n.runs.deviceCount === 1 ? '' : 's' }}</span></div>
+              <div class="tpm-cap" data-ng-if="n.kind === 'profile' && n.runs.runCount"><span data-testid="tpm-card-runs">{{ n.runs.runCount }} run{{ n.runs.runCount === 1 ? '' : 's' }} on {{ n.runs.deviceCount }} device{{ n.runs.deviceCount === 1 ? '' : 's' }}</span><span class="tpm-prob" data-ng-if="n.runs.probableCount" title="{{ vm.probableTip(n) }}" data-testid="tpm-card-probable"> &middot; {{ n.runs.probableCount }} probable</span></div>
               <div class="tpm-cap" data-ng-if="n.kind === 'action' && n.profileCount">in {{ n.profileCount }} profile{{ n.profileCount === 1 ? '' : 's' }}</div>
             </div>
 
@@ -192,10 +217,10 @@
               <div class="tpm-strip" data-ng-if="n.strip.length">
                 <i data-ng-repeat="r in n.strip track by $index" class="{{ vm.statusClass(r.status) }}" title="{{ r.device }}: {{ r.status }}, {{ vm.fmt(r.time) }}"></i>
               </div>
-              <div class="tpm-cap" data-ng-if="n.strip.length"><span data-testid="tpm-card-runs">{{ n.runs.runCount }} run{{ n.runs.runCount === 1 ? '' : 's' }} on {{ n.runs.deviceCount }} device{{ n.runs.deviceCount === 1 ? '' : 's' }}</span> <span class="tpm-last {{ vm.fresh(n) }}"><i></i>{{ vm.ago(n.runs.last) }}</span></div>
+              <div class="tpm-cap" data-ng-if="n.strip.length"><span data-testid="tpm-card-runs">{{ n.runs.runCount }} run{{ n.runs.runCount === 1 ? '' : 's' }} on {{ n.runs.deviceCount }} device{{ n.runs.deviceCount === 1 ? '' : 's' }}</span><span class="tpm-prob" data-ng-if="n.runs.probableCount" title="{{ vm.probableTip(n) }}" data-testid="tpm-card-probable"> &middot; {{ n.runs.probableCount }} probable</span> <span class="tpm-last {{ vm.fresh(n) }}"><i></i>{{ vm.ago(n.runs.last) }}</span></div>
               <div data-ng-if="!n.strip.length">
                 <div class="tpm-meter" data-ng-if="n.weight" title="{{ vm.shareTip(n) }}"><i style="width:{{ n.share * 100 }}%"></i></div>
-                <div class="tpm-cap">{{ n.weight ? n.weight + (n.weight === 1 ? ' device step' : ' device steps') : (n.kind === 'profile' ? 'No matched runs' : 'Unused') }}<span class="tpm-last {{ vm.fresh(n) }}" data-ng-if="n.weight"><i></i>{{ vm.ago(vm.lastOf(n)) }}</span></div>
+                <div class="tpm-cap">{{ n.weight ? n.weight + (n.weight === 1 ? ' device step' : ' device steps') : (n.kind === 'profile' ? vm.noRunsText(n) : 'Unused') }}<span class="tpm-last {{ vm.fresh(n) }}" data-ng-if="n.weight"><i></i>{{ vm.ago(vm.lastOf(n)) }}</span></div>
               </div>
             </div>
 
@@ -203,6 +228,36 @@
               <span class="tpm-rb" data-ng-repeat="k in vm.kindList" data-ng-if="n.rel[k.kind] && k.kind !== n.kind" data-kind="{{ k.kind }}" title="{{ vm.relLabel(k.kind, n.rel[k.kind]) }}"><b>{{ n.rel[k.kind] }}</b> {{ vm.relWord(k.kind, n.rel[k.kind]) }}</span>
               <span class="tpm-pill none" data-ng-if="!vm.relTotal(n)">Not connected</span>
               <span class="tpm-cap" data-ng-if="n.weight">{{ n.weight }} {{ n.kind === 'profile' ? 'runs' : 'steps' }} &middot; {{ vm.ago(vm.lastOf(n)) }}</span>
+            </div>
+
+
+            <div data-ng-switch-when="health" class="tpm-healthbody">
+              <div class="tpm-hstat {{ vm.railClass(n) }}" data-testid="tpm-health-status">{{ vm.healthText(n) }}</div>
+              <div class="tpm-cap">{{ vm.healthSub(n) }}</div>
+            </div>
+
+            <div data-ng-switch-when="trend" class="tpm-trendbody">
+              <div data-ng-if="n.runs.runCount">
+                <svg class="tpm-spark" viewBox="0 0 120 28" preserveAspectRatio="none" data-testid="tpm-spark">
+                  <rect data-ng-repeat="c in n.weekly track by $index" data-ng-attr-x="{{ $index * 10 }}" width="8" data-ng-attr-y="{{ 28 - vm.barH(c, n.weeklyPeak) }}" data-ng-attr-height="{{ vm.barH(c, n.weeklyPeak) }}" rx="1"></rect>
+                </svg>
+                <div class="tpm-cap">{{ n.runs.runCount }} run{{ n.runs.runCount === 1 ? '' : 's' }}, up to {{ n.weeklyPeak }} a week<span class="tpm-last {{ vm.fresh(n) }}"><i></i>{{ vm.ago(n.runs.last) }}</span></div>
+              </div>
+              <div data-ng-if="!n.runs.runCount">
+                <div class="tpm-meter" data-ng-if="n.weight" title="{{ vm.shareTip(n) }}"><i style="width:{{ n.share * 100 }}%"></i></div>
+                <div class="tpm-cap">{{ n.weight ? n.weight + (n.weight === 1 ? ' device step' : ' device steps') : (n.kind === 'profile' ? vm.noRunsText(n) : 'Unused') }}<span class="tpm-last {{ vm.fresh(n) }}" data-ng-if="n.weight"><i></i>{{ vm.ago(vm.lastOf(n)) }}</span></div>
+              </div>
+            </div>
+
+            <div data-ng-switch-when="steps" class="tpm-stepsbody">
+              <div class="tpm-steps" data-ng-if="n.kind === 'profile' && n.stepNames.length" data-testid="tpm-steps">
+                <span class="tpm-step" data-ng-repeat="nm in n.stepNames | limitTo: 5 track by $index" title="{{ nm }}"><b>{{ $index + 1 }}</b>{{ nm }}</span>
+                <span class="tpm-step more" data-ng-if="n.stepNames.length > 5">+{{ n.stepNames.length - 5 }} more</span>
+              </div>
+              <div class="tpm-linksbody" data-ng-if="n.kind !== 'profile' || !n.stepNames.length">
+                <span class="tpm-rb" data-ng-repeat="k in vm.kindList" data-ng-if="n.rel[k.kind] && k.kind !== n.kind" data-kind="{{ k.kind }}"><b>{{ n.rel[k.kind] }}</b> {{ vm.relWord(k.kind, n.rel[k.kind]) }}</span>
+                <span class="tpm-pill none" data-ng-if="!vm.relTotal(n)">{{ n.kind === 'profile' ? 'No steps' : 'Not connected' }}</span>
+              </div>
             </div>
 
           </div>
@@ -214,7 +269,7 @@
     </div>
 
     <div class="tpm-overlay" data-ng-if="vm.selectedNode() || vm.historyOpen">
-      <div class="tpm-panel" data-ng-if="vm.selectedNode()" data-testid="tpm-detail">
+      <div class="tpm-panel" data-ng-if="vm.selectedNode()" data-ng-style="vm.panelStyle()" data-testid="tpm-detail">
         <div class="tpm-phead">
           <div>
             <h4 data-testid="tpm-detail-name">{{ vm.selectedNode().name }}</h4>
@@ -238,11 +293,11 @@
           <span class="tpm-sub" data-ng-if="!vm.isLoading('runs') && !vm.hasRuns(vm.selectedNode())" data-testid="tpm-runs-none">{{ vm.selectedNode().kind === 'profile' ? 'No run matched this profile\'s step list.' : 'No device has run this action.' }}</span>
           <div class="tpm-run" data-ng-repeat="r in vm.runsShown(vm.selectedNode())" data-testid="tpm-run">
             <i class="tpm-dot {{ vm.statusClass(r.status) }}" title="{{ r.status }}"></i>
-            <span class="tpm-rdev">{{ r.device }}</span>
+            <span class="tpm-rdev">{{ r.device }}</span><span class="tpm-tilde" data-ng-if="r.probable" title="Probable: this run's steps match the start of this profile's steps, which have changed since" data-testid="tpm-run-probable">~</span>
             <span class="tpm-sub">{{ r.status }} &middot; {{ vm.fmt(r.time) }}</span>
           </div>
           <button type="button" class="tpm-more" data-ng-if="vm.selectedNode().runs.runCount > 8" data-ng-click="vm.toggleRuns(vm.selectedNode())" data-testid="tpm-runs-more">{{ vm.runsAll[vm.selectedNode().id] ? 'Show fewer' : 'Show all ' + vm.selectedNode().runs.runCount }}</button>
-          <div class="tpm-sub" data-ng-if="vm.selectedNode().kind === 'profile' && !vm.isLoading('runs')" data-testid="tpm-runs-note">Matched by step list: {{ vm.model.runTotals.attributed }} of {{ vm.model.runTotals.runs }} device runs could be tied to a profile. Runs of an edited profile may be missing.</div>
+          <div class="tpm-sub" data-ng-if="vm.selectedNode().kind === 'profile' && !vm.isLoading('runs')" data-testid="tpm-runs-note">Matched by step list: {{ vm.model.runTotals.attributed }} of {{ vm.model.runTotals.runs }} device runs could be tied to a profile<span data-ng-if="vm.model.runTotals.probable"> ({{ vm.model.runTotals.probable }} of them probable, marked ~: the profile has changed since)</span>.</div>
           <div class="tpm-sub" data-ng-if="vm.runsTruncated" data-testid="tpm-runs-truncated">Only the newest run records were read.</div>
         </div>
         <div class="tpm-kv" data-ng-if="vm.detailOf(vm.selectedNode().id).state === 'loading'" data-testid="tpm-detail-loading"><span class="tpm-spin"></span> Loading details...</div>

@@ -280,7 +280,7 @@ describe("tplMap run history", () => {
 
   test("a run that matches no profile is attributed to none, and the totals say so", () => {
     const m = runModel();
-    expect(m.runTotals).toEqual({ runs: 4, attributed: 3 });          // g3d1 ("Odd step") matches nobody
+    expect(m.runTotals).toEqual({ runs: 4, attributed: 3, probable: 0 });          // g3d1 ("Odd step") matches nobody
   });
 
   test("a run that fits two profiles is attributed to neither: missing beats wrong", () => {
@@ -292,7 +292,7 @@ describe("tplMap run history", () => {
 
   test("nothing to report is an empty history, not an error", () => {
     const m = tm.build({ profiles: [{ "@id": P("P"), name: "P" }] });
-    expect(m.nodes[P("P")].runs).toEqual({ list: [], runCount: 0, deviceCount: 0, last: null, first: null });
+    expect(m.nodes[P("P")].runs).toEqual({ list: [], runCount: 0, deviceCount: 0, probableCount: 0, last: null, first: null });
   });
 });
 
@@ -413,5 +413,96 @@ describe("tplMap card figures", () => {
     expect(tm.ago(day(150), now)).toBe("5 months ago");
     expect(tm.ago(day(900), now)).toBe("2 years ago");
     expect([null, day(3), day(60), day(300)].map((s) => tm.freshness(s, now))).toEqual(["none", "fresh", "warm", "cold"]);
+  });
+});
+
+// ---- looser profile attribution ---------------------------------------------------------------
+describe("tplMap probable attribution", () => {
+  const steps = (pid, names) => names.map((n, i) => ({ name: n, stepSequence: i + 1, ztpfAutomationActions: { "@id": A("A1") }, ztpfAutomationProfiles: { "@id": P(pid) } }));
+  const runOf = (grp, dev, names) => names.map((nm, i) => run(grp, dev, i + 1, nm, "Complete", "A1", "2026-03-0" + (i + 1) + " 00:00:00"));
+  const build = (profiles, runs) => tm.build({
+    actions: [{ "@id": A("A1"), name: "Act" }],
+    profiles: Object.keys(profiles).map((k) => ({ "@id": P(k), name: "Profile " + k })),
+    profileSteps: [].concat(...Object.keys(profiles).map((k) => steps(k, profiles[k]))),
+    runs: [].concat(...runs),
+  });
+
+  test("a run with an extra trailing step (the profile lost it since) is attributed as probable", () => {
+    const m = build({ X: ["Pre", "Create", "Install", "Post"] }, [runOf("g1", "d1", ["Pre", "Create", "Install", "Post", "Diff"])]);
+    const r = m.nodes[P("X")].runs;
+    expect(r.runCount).toBe(1);
+    expect(r.probableCount).toBe(1);
+    expect(r.list[0].probable).toBe(true);
+    expect(m.runTotals).toEqual({ runs: 1, attributed: 1, probable: 1 });
+  });
+
+  test("a run that is only the start of a profile (stopped early) is probable too", () => {
+    const m = build({ X: ["Pre", "Create", "Install", "Post"] }, [runOf("g1", "d1", ["Pre", "Create"])]);
+    expect(m.nodes[P("X")].runs.list[0].probable).toBe(true);
+  });
+
+  test("an exact match is not probable, and the looser rule never runs for it", () => {
+    const m = build({ X: ["Pre", "Create"] }, [runOf("g1", "d1", ["Pre", "Create"])]);
+    expect(m.nodes[P("X")].runs.list[0].probable).toBeUndefined();
+    expect(m.nodes[P("X")].runs.probableCount).toBe(0);
+  });
+
+  test("one shared first step is not enough: at least two steps must agree", () => {
+    const m = build({ X: ["Pre", "Create", "Install"] }, [runOf("g1", "d1", ["Pre", "Something else"])]);
+    expect(m.nodes[P("X")].runs.runCount).toBe(0);
+  });
+
+  test("when several profiles fit equally well the run stays unattributed", () => {
+    const m = build({ X: ["Pre", "Create", "A"], Y: ["Pre", "Create", "B"] }, [runOf("g1", "d1", ["Pre", "Create", "C", "D"])]);
+    expect(m.nodes[P("X")].runs.runCount + m.nodes[P("Y")].runs.runCount).toBe(0);
+  });
+
+  test("the closest fit wins when it is strictly closer than the others", () => {
+    const m = build({ X: ["Pre", "Create"], Y: ["Pre", "Create", "Install"] }, [runOf("g1", "d1", ["Pre", "Create", "Install", "Extra"])]);
+    expect(m.nodes[P("Y")].runs.runCount).toBe(1);
+    expect(m.nodes[P("X")].runs.runCount).toBe(0);
+  });
+
+  test("a profile with no attributed runs still reports how often its actions ran", () => {
+    const m = build({ X: ["Pre", "Create"] }, [runOf("g1", "d1", ["Zzz", "Yyy"]), runOf("g2", "d2", ["Zzz", "Yyy"])]);
+    expect(m.nodes[P("X")].runs.runCount).toBe(0);
+    expect(m.nodes[P("X")].actionRuns).toEqual({ runCount: 2, deviceCount: 2 });
+  });
+});
+
+describe("tplMap trend, health and steps figures", () => {
+  const W = 604800;
+  const at = (sec) => new Date(sec * 1000).toISOString().replace("T", " ").slice(0, 19);
+  const base = Date.UTC(2026, 5, 1) / 1000;
+  const rr = (n, weeksBack, st) => run("g" + n, "d" + n, 1, "Step", st || "Complete", "A1", at(base - weeksBack * W));
+  const build = (runs, profiles) => tm.build({ actions: [{ "@id": A("A1"), name: "Act" }], runs,
+    profiles: profiles || [], profileSteps: [] });
+
+  test("weekly counts bucket runs by week, ending at the newest run on the board", () => {
+    const m = build([rr(1, 0), rr(2, 0), rr(3, 1), rr(4, 5), rr(5, 30)]);   // the 30-weeks-old run is outside 12 weeks
+    const w = m.nodes[A("A1")].weekly;
+    expect(w).toHaveLength(12);
+    expect(w[11]).toBe(2);                    // newest week
+    expect(w[10]).toBe(1);
+    expect(w[6]).toBe(1);                     // 5 weeks back
+    expect(w.reduce((a, b) => a + b, 0)).toBe(4);
+    expect(m.nodes[A("A1")].weeklyPeak).toBe(2);
+  });
+
+  test("a node with no runs has a flat zero trend, not NaN", () => {
+    const m = tm.build({ actions: [{ "@id": A("A1"), name: "Act" }] });
+    expect(m.nodes[A("A1")].weekly.every((x) => x === 0)).toBe(true);
+    expect(m.nodes[A("A1")].weeklyPeak).toBe(0);
+  });
+
+  test("fails counts failed runs among the strip", () => {
+    const m = build([rr(1, 0, "Fail"), rr(2, 1), rr(3, 2, "Fail")]);
+    expect(m.nodes[A("A1")].fails).toBe(2);
+  });
+
+  test("a profile lists its step names in order", () => {
+    const m = tm.build({ profiles: [{ "@id": P("X"), name: "X" }],
+      profileSteps: [{ name: "Second", stepSequence: 2, ztpfAutomationProfiles: { "@id": P("X") } }, { name: "First", stepSequence: 1, ztpfAutomationProfiles: { "@id": P("X") } }] });
+    expect(m.nodes[P("X")].stepNames).toEqual(["First", "Second"]);
   });
 });

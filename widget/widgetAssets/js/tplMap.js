@@ -200,7 +200,7 @@
       for (var i = 0; i < STATUS_ORDER.length; i++) if (statuses.indexOf(STATUS_ORDER[i]) >= 0) return STATUS_ORDER[i];
       return statuses[0] || "";
     }
-    function emptyRuns() { return { list: [], runCount: 0, deviceCount: 0, last: null, first: null }; }
+    function emptyRuns() { return { list: [], runCount: 0, deviceCount: 0, probableCount: 0, last: null, first: null }; }
     Object.keys(nodes).forEach(function (id) { nodes[id].runs = emptyRuns(); });
 
     var runMap = {};
@@ -221,12 +221,36 @@
         .map(function (st) { return st.name; }).join("\u0001");
       (profileSig[sig] = profileSig[sig] || []).push(pid);
     });
+    // Looser match, tried only for a run whose exact step list matched no profile (typically a profile
+    // edited since the run): a profile whose steps are the START of the run's (it lost trailing steps),
+    // or a run that is the START of a profile's. At least two steps must agree, and exactly one profile
+    // may be the closest fit; otherwise the run stays unattributed. Cached per distinct signature, so
+    // hundreds of runs cost a few comparisons.
+    var profileNames = {};
+    Object.keys(stepsByProfile).forEach(function (pid) {
+      profileNames[pid] = stepsByProfile[pid].slice().sort(function (a, b) { return a.stepSequence - b.stepSequence; })
+        .map(function (st) { return st.name; });
+    });
+    var probableCache = {};
+    function probableProfile(names, sig) {
+      if (probableCache.hasOwnProperty(sig)) return probableCache[sig];
+      var best = -1, bestIds = [];
+      Object.keys(profileNames).forEach(function (pid) {
+        var pn = profileNames[pid], n = Math.min(pn.length, names.length), i = 0;
+        while (i < n && pn[i] === names[i]) i++;
+        var prefix = i === pn.length || i === names.length;   // one list is the start of the other
+        if (!prefix || i < 2) return;
+        if (i > best) { best = i; bestIds = [pid]; } else if (i === best) bestIds.push(pid);
+      });
+      return (probableCache[sig] = bestIds.length === 1 ? bestIds[0] : null);
+    }
     function finishRuns(n, list) {
       list.sort(function (a, b) { return (b.time || 0) - (a.time || 0); });
       var devs = {};
       list.forEach(function (r) { devs[r.device] = true; });
       n.runs = {
         list: list, runCount: list.length, deviceCount: Object.keys(devs).length,
+        probableCount: list.filter(function (r) { return r.probable; }).length,
         last: list.length ? list[0].time : null,
         first: list.reduce(function (m, r) { return r.time && (m == null || r.time < m) ? r.time : m; }, null),
       };
@@ -248,7 +272,12 @@
       });
       var sig = ordered.map(function (s) { return s.name; }).join("\u0001");
       var hit = profileSig[sig];
-      if (hit && hit.length === 1) (perProfile[hit[0]] = perProfile[hit[0]] || []).push(entry(ordered));
+      if (hit && hit.length === 1) {
+        (perProfile[hit[0]] = perProfile[hit[0]] || []).push(entry(ordered));
+      } else if (!hit) {
+        var guess = probableProfile(ordered.map(function (s) { return s.name; }), sig);
+        if (guess) { var pe = entry(ordered); pe.probable = true; (perProfile[guess] = perProfile[guess] || []).push(pe); }
+      }
     });
     Object.keys(perAction).forEach(function (id) { finishRuns(nodes[id], perAction[id]); });
     Object.keys(perProfile).forEach(function (id) { finishRuns(nodes[id], perProfile[id]); });
@@ -256,7 +285,9 @@
     asList(raw.profileSteps).forEach(function (st) { var i = iriOf(st); if (i) stepIds[i] = true; });
     var attributed = 0;
     Object.keys(perProfile).forEach(function (id) { attributed += perProfile[id].length; });
-    var runTotals = { runs: Object.keys(runMap).length, attributed: attributed };
+    var probable = 0;
+    Object.keys(perProfile).forEach(function (id) { probable += perProfile[id].filter(function (r) { return r.probable; }).length; });
+    var runTotals = { runs: Object.keys(runMap).length, attributed: attributed, probable: probable };
 
     var adj = {};
     Object.keys(nodes).forEach(function (id) { adj[id] = []; });
@@ -296,14 +327,41 @@
       var n = nodes[id];
       n.rel = { source: 0, template: 0, action: 0, profile: 0 };
       adj[id].forEach(function (o) { n.rel[nodes[o].kind]++; });
+      // A profile whose own runs could not be attributed still has actions that ran: say how often.
+      n.actionRuns = { runCount: 0, deviceCount: 0 };
+      if (n.kind === "profile") {
+        var seenRun = {}, seenDev = {};
+        adj[id].forEach(function (o) {
+          if (nodes[o].kind !== "action") return;
+          nodes[o].runs.list.forEach(function (r) { seenRun[r.group + "\u0001" + r.device] = true; seenDev[r.device] = true; });
+        });
+        n.actionRuns = { runCount: Object.keys(seenRun).length, deviceCount: Object.keys(seenDev).length };
+      }
       n.weight = n.kind === "profile" ? ((n.runs && n.runs.runCount) || 0) : ((n.uses && n.uses.count) || 0);
       peak[n.kind] = Math.max(peak[n.kind] || 0, n.weight);
       n.strip = ((n.runs && n.runs.list) || []).slice(0, STRIP_LEN).reverse()
         .map(function (r) { return { status: r.status, device: r.device, time: r.time }; });
     });
+    // Weekly run counts for the trend layout: WEEKS buckets ending at the newest run on the board, so a
+    // board whose last activity is months old still shows its shape.
+    var newest = 0;
+    Object.keys(nodes).forEach(function (id) {
+      nodes[id].runs.list.forEach(function (r) { if (r.time && r.time > newest) newest = r.time; });
+    });
     Object.keys(nodes).forEach(function (id) {
       var n = nodes[id];
       n.share = peak[n.kind] ? n.weight / peak[n.kind] : 0;
+      n.fails = n.strip.filter(function (r) { return r.status === "Fail"; }).length;
+      var weeks = [];
+      for (var w = 0; w < WEEKS; w++) weeks.push(0);
+      n.runs.list.forEach(function (r) {
+        if (!r.time || !newest) return;
+        var back = Math.floor((newest - r.time) / 604800);
+        if (back >= 0 && back < WEEKS) weeks[WEEKS - 1 - back]++;
+      });
+      n.weekly = weeks;
+      n.weeklyPeak = Math.max.apply(null, weeks);
+      n.stepNames = (profileNames[id] || []).slice();
     });
     return { nodes: nodes, order: order, edges: edges, adj: adj, runTotals: runTotals, stepIds: stepIds };
   }
@@ -433,6 +491,7 @@
   }
 
   var STRIP_LEN = 14;
+  var WEEKS = 12;
 
   // "today", "3 days ago", "5 months ago": how long since a record was last used.
   function ago(sec, nowMs) {
