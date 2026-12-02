@@ -441,6 +441,15 @@ describe("ztpTemplateMap view controller", () => {
       expect(boot().vm.placement).toBe("dock");
     });
 
+    test("Side was removed: a stored \"side\" falls back to the popover and cannot be chosen", () => {
+      window.localStorage.setItem(KEY, "side");
+      const { vm } = boot();
+      expect(vm.placement).toBe("anchored");
+      expect(vm.placements.map((p) => p.id)).toEqual(["anchored", "dock"]);
+      vm.setPlacement("side");
+      expect(vm.placement).toBe("anchored");
+    });
+
     test("an unknown stored value falls back to the popover", () => {
       window.localStorage.setItem(KEY, "elsewhere");
       expect(boot().vm.placement).toBe("anchored");
@@ -478,7 +487,7 @@ describe("ztpTemplateMap view controller", () => {
       const left = parseInt(vm.panelStyle().left, 10);
       expect(left).toBeGreaterThanOrEqual(4);
       expect(left + 380).toBeLessThanOrEqual(500 - 4 + 0.5);
-      vm.setPlacement("side");
+      vm.setPlacement("dock");
       expect(vm.panelStyle()).toEqual({});
     });
 
@@ -521,5 +530,46 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.noRunsText({ actionRuns: { runCount: 0 } })).toBe("No runs");
     expect(vm.noRunsText({ actionRuns: { runCount: 15 } })).toBe("None tied to this profile; its actions ran 15 times");
     expect(vm.noRunsText({ actionRuns: { runCount: 1 } })).toBe("None tied to this profile; its actions ran 1 time");
+  });
+
+  describe("info panel", () => {
+    test("opens and closes, takes the place of a card or the history, and is replaced by them", () => {
+      const { vm, $httpBackend } = boot();
+      vm.select(T("t1"));
+      expect(vm.selected).toBe(T("t1"));
+      vm.openInfo();
+      expect(vm.infoOpen).toBe(true);
+      expect(vm.selected).toBe(null);
+      vm.select(T("t1"));
+      expect(vm.infoOpen).toBe(false);
+      vm.openInfo();
+      vm.openHistory();
+      expect(vm.infoOpen).toBe(false);
+      expect(vm.historyOpen).toBe(true);
+      $httpBackend.flush();
+      vm.openInfo();
+      expect(vm.historyOpen).toBe(false);
+      vm.openInfo();
+      expect(vm.infoOpen).toBe(false);
+    });
+
+    test("its thresholds are the ones the cards use", () => {
+      const { vm } = boot();
+      const tm = window.tplMap;
+      expect(vm.thresholds).toEqual({ fresh: tm.FRESH_DAYS, warm: tm.WARM_DAYS, strip: tm.STRIP_LEN, weeks: tm.WEEKS });
+      const now = Date.UTC(2026, 11, 1), day = (n) => now / 1000 - n * 86400;
+      expect(tm.freshness(day(tm.FRESH_DAYS - 1), now)).toBe("fresh");
+      expect(tm.freshness(day(tm.FRESH_DAYS + 1), now)).toBe("warm");
+      expect(tm.freshness(day(tm.WARM_DAYS + 1), now)).toBe("cold");
+    });
+
+    test("Escape closes it before the history or a card", () => {
+      const { vm, $scope } = boot();
+      const esc = () => window.document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+      vm.infoOpen = true;
+      esc();
+      expect(vm.infoOpen).toBe(false);
+      $scope.$destroy();
+    });
   });
 });

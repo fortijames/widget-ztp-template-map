@@ -492,6 +492,7 @@
 
   var STRIP_LEN = 14;
   var WEEKS = 12;
+  var FRESH_DAYS = 30, WARM_DAYS = 120;   // Active/Quiet/Stale cut-offs; the Info panel prints these same numbers
 
   // "today", "3 days ago", "5 months ago": how long since a record was last used.
   function ago(sec, nowMs) {
@@ -507,7 +508,7 @@
   function freshness(sec, nowMs) {
     if (!sec) return "none";
     var days = ((nowMs == null ? Date.now() : nowMs) / 1000 - sec) / 86400;
-    return days <= 30 ? "fresh" : days <= 120 ? "warm" : "cold";
+    return days <= FRESH_DAYS ? "fresh" : days <= WARM_DAYS ? "warm" : "cold";
   }
 
   function formatTime(sec) {
@@ -521,7 +522,7 @@
     MODULES: MODULES, KINDS: KINDS, KIND_LABEL: KIND_LABEL,
     canDrag: canDrag, historyItems: historyItems,
     build: build, focusSet: focusSet, visibleIds: visibleIds,
-    dropPlan: dropPlan, formatTime: formatTime, ago: ago, freshness: freshness, iriOf: iriOf, toSeconds: ts,
+    dropPlan: dropPlan, formatTime: formatTime, ago: ago, freshness: freshness, FRESH_DAYS: FRESH_DAYS, WARM_DAYS: WARM_DAYS, STRIP_LEN: STRIP_LEN, WEEKS: WEEKS, iriOf: iriOf, toSeconds: ts,
     fieldsFor: function (kind, rec) { return BUILDERS[kind](rec || {}).fields; },
   };
 });

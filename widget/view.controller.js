@@ -292,7 +292,6 @@
     // Where the detail card opens: beside the board (side), next to the clicked card (anchored), or a bar along the bottom (dock).
     var PLACE_KEY = "ztpTemplateMap.placement";
     vm.placements = [
-      { id: "side", label: "Side", hint: "Floats over the right edge of the board" },
       { id: "anchored", label: "Popover", hint: "Opens next to the card you clicked" },
       { id: "dock", label: "Dock", hint: "A bar along the bottom, details side by side" },
     ];
@@ -379,7 +378,7 @@
     vm.setHover = function (id) { vm.hover = id; drawLines(); };
     vm.select = function (id, ev) {
       vm.selected = (vm.selected === id) ? null : id;
-      if (vm.selected) { vm.historyOpen = false; placeNear(ev); loadDetail(vm.selected); }
+      if (vm.selected) { vm.historyOpen = false; vm.infoOpen = false; placeNear(ev); loadDetail(vm.selected); }
       drawLines();
     };
     // Anchored popover: open beside the clicked card, on whichever side has room, kept inside the widget.
@@ -407,11 +406,21 @@
         ? { left: vm.anchor.left + "px", top: vm.anchor.top + "px", right: "auto", maxHeight: vm.anchor.maxH + "px" } : {};
     };
     vm.closeDetail = function () { vm.selected = null; drawLines(); };
+    // Info: what the cards' words, colours and bars mean. The thresholds come from the model, so the text cannot drift.
+    vm.infoOpen = false;
+    vm.thresholds = { fresh: tm.FRESH_DAYS, warm: tm.WARM_DAYS, strip: tm.STRIP_LEN, weeks: tm.WEEKS };
+    vm.openInfo = function () {
+      vm.infoOpen = !vm.infoOpen;
+      if (vm.infoOpen) { vm.selected = null; vm.historyOpen = false; }
+      drawLines();
+    };
+    vm.closeInfo = function () { vm.infoOpen = false; };
     // Esc backs out one layer: a confirmation, then the history, then the detail card.
     function onKey(e) {
       if (e.key !== "Escape") return;
       $scope.$apply(function () {
         if (vm.pending) vm.pending = null;
+        else if (vm.infoOpen) vm.infoOpen = false;
         else if (vm.historyOpen) vm.historyOpen = false;
         else if (vm.selected) vm.closeDetail();
       });
@@ -419,11 +428,11 @@
     $window.document.addEventListener("keydown", onKey);
     // A popover closes when you click away from it (a click on a card still selects that card).
     function onAway(e) {
-      if (vm.placement !== "anchored" || (!vm.selected && !vm.historyOpen) || vm.pending) return;
+      if (vm.placement !== "anchored" || (!vm.selected && !vm.historyOpen && !vm.infoOpen) || vm.pending) return;
       var t = e.target;
       if (!t || !t.closest || t.closest(".tpm-panel") || t.closest(".tpm-box") || t.closest(".tpm-head")) return;
       if (!t.closest(".tpm")) return;                       // only clicks inside this widget
-      $scope.$apply(function () { vm.selected = null; vm.historyOpen = false; });
+      $scope.$apply(function () { vm.selected = null; vm.historyOpen = false; vm.infoOpen = false; });
       drawLines();
     }
     $window.document.addEventListener("click", onAway);
@@ -598,7 +607,7 @@
     }
     vm.openHistory = function () {
       vm.historyOpen = !vm.historyOpen;
-      if (vm.historyOpen) { vm.selected = null; loadHistory(); }
+      if (vm.historyOpen) { vm.selected = null; vm.infoOpen = false; loadHistory(); }
       drawLines();
     };
     vm.closeHistory = function () { vm.historyOpen = false; };
