@@ -299,7 +299,7 @@
     vm.placement = (function () {
       var v = null;
       try { v = window.localStorage.getItem(PLACE_KEY); } catch (e) { /* storage blocked: use the default */ }
-      return vm.placements.some(function (p) { return p.id === v; }) ? v : "side";
+      return vm.placements.some(function (p) { return p.id === v; }) ? v : "anchored";
     })();
     vm.setPlacement = function (id) {
       if (!vm.placements.some(function (p) { return p.id === id; })) return;

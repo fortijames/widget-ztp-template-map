@@ -34,7 +34,11 @@
 .tpm-box[draggable=true]{cursor:grab}
 .tpm-box[data-kind=source]{border-left-color:var(--tpm-source)}.tpm-box[data-kind=template]{border-left-color:var(--tpm-template)}
 .tpm-box[data-kind=action]{border-left-color:var(--tpm-action)}.tpm-box[data-kind=profile]{border-left-color:var(--tpm-profile)}
-.tpm-box.sel{outline:2px solid var(--tpm-focus)}.tpm-box.focus{outline:2px solid var(--tpm-focus);background:#223045}
+.tpm-box.sel{outline:2px solid var(--tpm-focus);outline-offset:1px;background:#243247;box-shadow:0 0 0 4px rgba(74,163,255,.22),0 6px 22px rgba(74,163,255,.38);z-index:2}
+/* while a card is open the others step back a little, so the open one is easy to find */
+.tpm-has-sel .tpm-box:not(.sel):not(.focus):not(.target):not(.over):not(.refuse){opacity:.72}
+.tpm-has-sel .tpm-box:not(.sel):not(.focus):not(.target):not(.over):not(.refuse):hover{opacity:1}
+.tpm-box{transition:background .08s,box-shadow .08s,opacity .12s}.tpm-box.focus{outline:2px solid var(--tpm-focus);background:#223045}
 .tpm-box.target{border-top-color:#3c8f5a;border-right-color:#3c8f5a;border-bottom-color:#3c8f5a;background:#1a2a24}
 .tpm-box.over{outline:2px solid #46e070;outline-offset:0;background:#1f4a35;box-shadow:0 0 12px rgba(70,224,112,.5)}
 .tpm-box.refuse{outline:2px solid #ff5c5c;outline-offset:0;background:#3a2023;cursor:not-allowed}
@@ -46,11 +50,15 @@
 .tpm-name .tpm-dot{margin-right:6px;vertical-align:1px}
 .tpm-one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .tpm-box:hover{background:#222a36}
-.tpm-p-anchored .tpm-overlay,.tpm-p-dock .tpm-overlay{position:static;width:0;height:0;margin:0 0 0 -12px;order:0}   /* the negative margin cancels the flex gap: opening a card must not narrow the board */
+.tpm-p-anchored .tpm-overlay{position:static;width:0;height:0;margin:0 0 0 -12px;order:0}   /* the negative margin cancels the flex gap: opening a card must not narrow the board */
 .tpm-p-anchored .tpm-panel{position:absolute;right:0;top:0;border-color:var(--tpm-focus)}
-.tpm-p-dock .tpm-panel{position:fixed;left:12px;right:12px;bottom:12px;top:auto;width:auto;max-height:42vh;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));column-gap:20px;align-content:start;border-color:var(--tpm-focus)}
-.tpm-p-dock .tpm-panel .tpm-phead{grid-column:1/-1}
-.tpm-p-dock.tpm-has-panel{padding-bottom:calc(42vh + 24px)}
+/* Dock: a bar under the board at the widget's own width (never fixed to the browser window, which slid under the
+   page's sidebar). It wraps onto its own row and sticks to the bottom of the screen while the board scrolls. */
+.tpm-p-dock .tpm-main{flex-wrap:wrap}
+.tpm-p-dock .tpm-overlay{position:sticky;bottom:8px;top:auto;flex:0 0 100%;width:100%;height:auto;margin:0;order:3;z-index:15}
+.tpm-p-dock .tpm-panel{position:static;width:auto;max-height:46vh;overflow-y:auto;column-width:300px;column-gap:22px;column-rule:1px solid #2a3342;border-color:var(--tpm-focus)}
+.tpm-p-dock .tpm-panel .tpm-phead{column-span:all;margin-bottom:4px}
+.tpm-p-dock .tpm-panel .tpm-kv{break-inside:avoid;margin-top:0;margin-bottom:12px}
 .tpm-seg{display:inline-flex;border:1px solid var(--tpm-line);border-radius:4px;overflow:hidden}
 .tpm-seg button{background:var(--tpm-card);color:var(--tpm-mute);border:0;border-right:1px solid var(--tpm-line);padding:3px 9px;cursor:pointer}
 .tpm-seg button:last-child{border-right:0}
@@ -140,7 +148,7 @@
 .tpm-rel{display:block;background:none;border:0;color:var(--tpm-focus);cursor:pointer;padding:1px 0;text-align:left}
 .tpm-empty,.tpm-state{color:var(--tpm-mute);padding:20px}
 </style>
-<div class="tpm" data-ng-class="['tpm-l-' + vm.layout, 'tpm-p-' + vm.placement, (vm.selectedNode() || vm.historyOpen) ? 'tpm-has-panel' : '']" data-testid="tpm-root">
+<div class="tpm" data-ng-class="['tpm-l-' + vm.layout, 'tpm-p-' + vm.placement, (vm.selectedNode() || vm.historyOpen) ? 'tpm-has-panel' : '', vm.selectedNode() ? 'tpm-has-sel' : '']" data-testid="tpm-root">
   <div class="tpm-head">
     <span class="tpm-title" data-testid="tpm-title">{{ config.title }}</span>
     <input class="tpm-search" type="text" placeholder="Filter by name or tag" data-ng-model="vm.text" data-testid="tpm-search" />

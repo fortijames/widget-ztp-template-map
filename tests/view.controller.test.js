@@ -426,9 +426,9 @@ describe("ztpTemplateMap view controller", () => {
     beforeEach(() => window.localStorage.removeItem(KEY));
     afterAll(() => window.localStorage.removeItem(KEY));
 
-    test("defaults to side, stores a choice, and ignores unknown values", () => {
+    test("defaults to anchored, stores a choice, and ignores unknown values", () => {
       const { vm } = boot();
-      expect(vm.placement).toBe("side");
+      expect(vm.placement).toBe("anchored");
       vm.setPlacement("dock");
       expect(vm.placement).toBe("dock");
       vm.setPlacement("bogus");
@@ -436,14 +436,14 @@ describe("ztpTemplateMap view controller", () => {
       expect(window.localStorage.getItem(KEY)).toBe("dock");
     });
 
-    test("a stored choice is used after a reload; garbage falls back to side", () => {
-      window.localStorage.setItem(KEY, "anchored");
-      expect(boot().vm.placement).toBe("anchored");
+    test("a stored choice is used after a reload", () => {
+      window.localStorage.setItem(KEY, "dock");
+      expect(boot().vm.placement).toBe("dock");
     });
 
-    test("an unknown stored value falls back to side", () => {
+    test("an unknown stored value falls back to the popover", () => {
       window.localStorage.setItem(KEY, "elsewhere");
-      expect(boot().vm.placement).toBe("side");
+      expect(boot().vm.placement).toBe("anchored");
     });
 
     function evAt(root, card) {
