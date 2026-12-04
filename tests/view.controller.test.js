@@ -9,7 +9,7 @@ require("../widget/view.controller.js");
 
 const ngModule = window.angular.mock.module;
 const ngInject = window.angular.mock.inject;
-const CTRL = "ztpTemplateMap100DevCtrl";
+const CTRL = "ztpTemplateMap101DevCtrl";
 const A = (u) => "/api/3/ztpf_automation_actions/" + u;
 const S = (u) => "/api/3/ztpf_metadata_sources/" + u;
 const T = (u) => "/api/3/ztpf_templates/" + u;
@@ -58,22 +58,60 @@ function boot(opts) {
 }
 
 describe("ztpTemplateMap view controller", () => {
-  afterEach(() => { delete window.__x; });
+  const COLS = "ztpTemplateMap.columns";
+  beforeEach(() => window.localStorage.removeItem(COLS));
+  afterEach(() => { delete window.__x; window.localStorage.removeItem(COLS); });
+
+  test("columns run Profile, Action, Template, Data Source by default and can be moved", () => {
+    const { vm } = boot();
+    const kinds = () => vm.columns.map((c) => c.kind);
+    vm.moveCol("source", -1);
+    expect(kinds()).toEqual(["profile", "action", "source", "template"]);
+    vm.moveCol("profile", -1);                                   // already first: nothing moves
+    expect(kinds()).toEqual(["profile", "action", "source", "template"]);
+    vm.dropCol("template", "profile");                           // a header dropped on another takes its place
+    expect(kinds()).toEqual(["template", "profile", "action", "source"]);
+    expect(vm.kindList.map((k) => k.kind)).toEqual(kinds());     // the kind pills follow the columns
+    expect(JSON.parse(window.localStorage.getItem(COLS))).toEqual(kinds());
+    expect(vm.colsMoved()).toBe(true);
+    vm.resetCols();
+    expect(kinds()).toEqual(["profile", "action", "template", "source"]);
+  });
+
+  test.each([
+    ["a saved order is used", JSON.stringify(["source", "template", "action", "profile"]), ["source", "template", "action", "profile"]],
+    ["a broken order falls back to the default", JSON.stringify(["source", "source", "x"]), ["profile", "action", "template", "source"]],
+    ["garbage falls back to the default", "not json", ["profile", "action", "template", "source"]],
+  ])("column order from storage: %s", (_, saved, want) => {
+    window.localStorage.setItem(COLS, saved);
+    expect(boot().vm.columns.map((c) => c.kind)).toEqual(want);
+  });
+
+  test("clicking a card focuses it without opening details; clicking it again shows everything", () => {
+    const { vm } = boot();
+    vm.cardClick(A("a1"));
+    expect(vm.focus).toBe(A("a1"));
+    expect(vm.selected).toBeFalsy();                             // details only from the Details button
+    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], [], ["Src"]]);
+    vm.cardClick(A("a1"));
+    expect(vm.focus).toBe(null);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
+  });
 
   test("loads every module and lays the four columns out", () => {
     const { vm } = boot();
     expect(vm.state).toBe("ready");
-    expect(vm.columns.map((c) => c.kind)).toEqual(["source", "template", "action", "profile"]);
-    expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 1, 1]);
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "action", "template", "source"]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
     expect(vm.model.nodes[A("a1")].uses.count).toBe(3);
   });
 
   test("focus narrows the board to the record and its neighbours; clearing restores it", () => {
     const { vm, $scope } = boot();
     vm.focusOn(A("a1"));
-    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Src"], [], ["Act"], ["Prof"]]);
+    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], [], ["Src"]]);
     vm.clearFocus();
-    expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 1, 1]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
     $scope.$destroy();
   });
 
@@ -217,14 +255,14 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.progress.done).toBe(7);
     expect(vm.loadingAny()).toBe(false);
     expect(vm.loadingLabel).toBe("");
-    expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 1, 1]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
   });
 
   test("a dataset that fails is reported and the rest of the board still loads", () => {
     const { vm } = boot({ usageFails: true });
     expect(vm.progress.errors).toHaveLength(1);                  // runs use the other body: they loaded
     expect(vm.progress.errors[0]).toMatch(/usage.*boom/);
-    expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 1, 1]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
     expect(vm.model.nodes[A("a1")].uses.count).toBe(0);
   });
 
@@ -285,10 +323,10 @@ describe("ztpTemplateMap view controller", () => {
     vm.kinds.action = false;                           // a pill alone counts
     expect(vm.filtersActive()).toBe(true);
     $scope.$digest();
-    expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 0, 1]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 0, 1, 2]);
     vm.clearFilters();
     $scope.$digest();
-    expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 1, 1]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
   });
 
   test("a drop writes from the record's links as they are NOW, not as the board last loaded them", () => {

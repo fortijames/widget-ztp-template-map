@@ -2,9 +2,9 @@
   "name": "ztpTemplateMap",
   "title": "ZTPF Template Map",
   "subTitle": "One-line description shown in the widget picker.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "published_date": 1748908800,
-  "releaseNotes": "Initial scaffold.",
+  "releaseNotes": "1.0.1: columns run Profile, Action, Template, Data Source by default and can be moved (drag a header or use its arrows; kept per browser); clicking a card focuses it (again to show all), and its Details button opens the details; link lines are brighter.",
   "development": true,
   "metadata": {
     "description": "What this widget renders and how it's configured.",
