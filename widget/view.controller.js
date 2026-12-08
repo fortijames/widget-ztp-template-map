@@ -4,7 +4,7 @@
    Copyright end */
 "use strict";
 // VIEW controller. The harness/SOAR resolves the name as `<name><numericVersion>DevCtrl`
-// -- ztpTemplateMap101DevCtrl for v1.0.1. `widget bump` rewrites the suffix; never hand-edit it.
+// -- ztpTemplateMap102DevCtrl for v1.0.2. `widget bump` rewrites the suffix; never hand-edit it.
 //
 // All the rules (nodes, edges, usage, focus, what a drop means) live in the pure
 // module widgetAssets/js/tplMap.js (window.tplMap). This controller loads the
@@ -14,7 +14,7 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("ztpTemplateMap101DevCtrl", ztpTemplateMap101DevCtrl)
+    .controller("ztpTemplateMap102DevCtrl", ztpTemplateMap102DevCtrl)
     // One directive carries the drag and drop plumbing for a box, because
     // AngularJS has no ng-dragstart/ng-drop. It only forwards to the controller.
     .directive("ztpTmDnd", function () {
@@ -85,9 +85,9 @@
       };
     });
 
-  ztpTemplateMap101DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
+  ztpTemplateMap102DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
 
-  function ztpTemplateMap101DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
+  function ztpTemplateMap102DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
     var tm = $window.tplMap;
     var PAGE = 500;
     var ADD_STEP_PLAYBOOK = "Add Step from Action to Device or Automation Profile";

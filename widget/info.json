@@ -4,7 +4,7 @@
   "subTitle": "One-line description shown in the widget picker.",
   "version": "1.0.2",
   "published_date": 1796688000,
-  "releaseNotes": "1.0.2: Ctrl/Cmd+click a card toggles the focus (same as a plain click). 1.0.1: columns run Profile, Action, Template, Data Source by default and can be moved (drag a header or use its arrows; kept per browser); clicking a card focuses it (again to show all), and its Details button opens the details; link lines are brighter.",
+  "releaseNotes": "1.0.2: Ctrl/Cmd+click a card toggles the focus (same as a plain click). Fixes the controller and asset-path names the 1.0.2 bump missed, which left the tile rendering raw bindings. 1.0.1: columns run Profile, Action, Template, Data Source by default and can be moved (drag a header or use its arrows; kept per browser); clicking a card focuses it (again to show all), and its Details button opens the details; link lines are brighter.",
   "development": true,
   "metadata": {
     "description": "What this widget renders and how it's configured.",
