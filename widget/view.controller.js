@@ -4,7 +4,7 @@
    Copyright end */
 "use strict";
 // VIEW controller. The harness/SOAR resolves the name as `<name><numericVersion>DevCtrl`
-// -- ztpTemplateMap130DevCtrl for v1.3.0. `widget bump` rewrites the suffix; never hand-edit it.
+// -- ztpTemplateMap103DevCtrl for v1.0.3. `widget bump` rewrites the suffix; never hand-edit it.
 //
 // All the rules (nodes, edges, usage, focus, what a drop means) live in the pure
 // module widgetAssets/js/tplMap.js (window.tplMap). This controller loads the
@@ -14,7 +14,7 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("ztpTemplateMap130DevCtrl", ztpTemplateMap130DevCtrl)
+    .controller("ztpTemplateMap103DevCtrl", ztpTemplateMap103DevCtrl)
     // One directive carries the drag and drop plumbing for a box, because
     // AngularJS has no ng-dragstart/ng-drop. It only forwards to the controller.
     .directive("ztpTmDnd", function () {
@@ -86,16 +86,16 @@
       };
     });
 
-  ztpTemplateMap130DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
+  ztpTemplateMap103DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
 
-  function ztpTemplateMap130DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
+  function ztpTemplateMap103DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
     var tm = $window.tplMap;
     var PAGE = 500;
     var ADD_STEP_PLAYBOOK = "Add Step from Action to Device or Automation Profile";
 
     $scope.config = angular.extend({}, { title: "ZTPF Template Map", openInNewTab: true }, config || {});
 
-    var VERSION = "1.3.0";       // keep in step with info.json; the lint test checks this
+    var VERSION = "1.0.3";       // keep in step with info.json; the lint test checks this
     var vm = $scope.vm = {
       state: "loading",          // loading | ready | error
       error: "",
@@ -108,7 +108,7 @@
       focus: [],                   // record id(s) the board is narrowed to (roots; board shows the union of their chains)
       staged: [],                  // boxes toggled with Ctrl/Cmd+click while the key is held; applied to focus on keyup
       ctrlHold: false,             // a Ctrl/Cmd-click gesture is in progress (staged is live)
-      expandedSteps: {},           // profileId -> true when its steps are expanded without a focus applied
+      stepsFor: null,              // profileId whose steps are shown in the pinned Steps column (null: no steps shown)
       selected: null,            // record id shown in the detail panel
       hover: null,
       dragging: null,
@@ -296,42 +296,21 @@
             .map(function (id) { return vm.model.nodes[id]; }),
         };
       });
-      // The pinned Steps column: always next to Profiles, always on the side facing Actions
-      // (profiles -> steps -> actions). It is built here, never stored in the saved order.
-      // With no focus applied the column shows one small "N steps" box per visible profile;
-      // clicking it expands just that profile's steps. Under an applied focus every visible
-      // profile's steps are shown flat.
-      var byProfile = {};
-      (vm.model.steps || []).forEach(function (id) {
-        var n = vm.model.nodes[id];
-        if (!n || !n.profileId || !vm.visible[n.profileId]) return;
-        (byProfile[n.profileId] = byProfile[n.profileId] || []).push(n);
-      });
-      var profIds = Object.keys(byProfile);
-      var profName = function (id) { return (vm.model.nodes[id] || {}).name || id; };
-      profIds.sort(function (a, b) { return profName(a).localeCompare(profName(b)); });
-      var focused = vm.focus.length > 0;
-      var stepItems = [];
-      profIds.forEach(function (pid) {
-        var list = byProfile[pid].sort(function (a, b) { return (a.sequence || 0) - (b.sequence || 0); });
-        if (!focused && !vm.expandedSteps[pid]) {
-          stepItems.push({ id: "stepsSummary:" + pid, kind: "stepsSummary", profileId: pid,
-                           profileName: profName(pid), count: list.length, name: list.length + (list.length === 1 ? " step" : " steps") });
-          return;
-        }
-        list.forEach(function (n) { stepItems.push(n); });
-        if (!focused) {
-          stepItems.push({ id: "stepsCollapse:" + pid, kind: "stepsCollapse", profileId: pid,
-                           profileName: profName(pid), count: list.length, name: "Hide " + list.length + (list.length === 1 ? " step" : " steps") });
-        }
-      });
-      var stepsCol = { kind: "steps", label: "Steps", items: stepItems, pinned: true };
-      vm.stepsExpanded = function (pid) { return !!vm.expandedSteps[pid]; };
-      vm.toggleSteps = function (pid) { vm.expandedSteps[pid] = !vm.expandedSteps[pid]; refresh(); };
-      var pIdx = -1, aIdx = -1;
-      vm.columns.forEach(function (c, i) { if (c.kind === "profile") pIdx = i; if (c.kind === "action") aIdx = i; });
-      if (pIdx >= 0 && aIdx >= 0 && aIdx < pIdx) vm.columns.splice(pIdx, 0, stepsCol);
-      else vm.columns.splice(pIdx + 1, 0, stepsCol);
+      // The Steps column is temporary: it exists only while some profile's Steps toggle is on, it shows
+      // only that profile's steps, and it is pinned next to Profiles on the side facing Actions.
+      // Opening another profile's steps closes it here.
+      if (vm.stepsFor && vm.visible[vm.stepsFor]) {
+        var stepItems = (vm.model.steps || [])
+          .map(function (id) { return vm.model.nodes[id]; })
+          .filter(function (n) { return n && n.profileId === vm.stepsFor; })
+          .sort(function (a, b) { return (a.sequence || 0) - (b.sequence || 0); });
+        var stepsCol = { kind: "steps", label: "Steps", items: stepItems, pinned: true };
+        var pIdx = -1, aIdx = -1;
+        vm.columns.forEach(function (c, i) { if (c.kind === "profile") pIdx = i; if (c.kind === "action") aIdx = i; });
+        if (pIdx >= 0 && aIdx >= 0 && aIdx < pIdx) vm.columns.splice(pIdx, 0, stepsCol);
+        else vm.columns.splice(pIdx + 1, 0, stepsCol);
+      }
+      vm.toggleSteps = function (id) { vm.stepsFor = vm.stepsFor === id ? null : id; refresh(); };
       // Once now, once after layout settles: the first paint of a cold page can land
       // after the first draw, and a board drawn against a zero-height layout has no links.
       $timeout(drawLines, 0);
@@ -365,11 +344,10 @@
       // Steps rendered right now route the profile->action line through themselves.
       var stepIds = vm.model.steps || [];
       var stepsShown = {};
-      var focused = vm.focus.length > 0;
       stepIds.forEach(function (sid) {
         var n = vm.model.nodes[sid];
-        if (!n || !n.profileId || !vm.visible[n.profileId]) return;
-        if (focused || vm.expandedSteps[n.profileId]) stepsShown[sid] = n;
+        if (!n || n.profileId !== vm.stepsFor) return;
+        if (vm.visible[n.profileId] && vm.visible[sid] !== false) stepsShown[sid] = n;
       });
       function mkLine(key, a, b) {
         var pa = pos[a], pb = pos[b];

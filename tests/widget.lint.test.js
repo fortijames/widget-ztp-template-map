@@ -11,7 +11,7 @@ const path = require("path");
 const WIDGET = path.join(__dirname, "..", "widget");
 const read = (f) => fs.readFileSync(path.join(WIDGET, f), "utf8");
 const info = JSON.parse(read("info.json"));
-const numeric = info.version.split(".").map(Number).join("");   // 1.3.0 -> "130"
+const numeric = info.version.split(".").map(Number).join("");   // 1.0.3 -> "103"
 
 describe("ztpTemplateMap widget consistency lint", () => {
   test("info.json parses and carries a dotted numeric version", () => {
