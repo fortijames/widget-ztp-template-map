@@ -9,7 +9,7 @@ require("../widget/view.controller.js");
 
 const ngModule = window.angular.mock.module;
 const ngInject = window.angular.mock.inject;
-const CTRL = "ztpTemplateMap102DevCtrl";
+const CTRL = "ztpTemplateMap110DevCtrl";
 const A = (u) => "/api/3/ztpf_automation_actions/" + u;
 const S = (u) => "/api/3/ztpf_metadata_sources/" + u;
 const T = (u) => "/api/3/ztpf_templates/" + u;
@@ -90,26 +90,66 @@ describe("ztpTemplateMap view controller", () => {
   test("clicking a card focuses it without opening details; clicking it again shows everything", () => {
     const { vm } = boot();
     vm.cardClick(A("a1"));
-    expect(vm.focus).toBe(A("a1"));
+    expect(vm.focus).toEqual([A("a1")]);
     expect(vm.selected).toBeFalsy();                             // details only from the Details button
     expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], [], ["Src"]]);
     vm.cardClick(A("a1"));
-    expect(vm.focus).toBe(null);
+    expect(vm.focus).toEqual([]);
     expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
   });
 
-  test("Ctrl+click (and Cmd+click) toggles the focus just like a plain click", () => {
+  test("Ctrl+click stages boxes; the board does not move until the modifier is released", () => {
     const { vm } = boot();
     vm.cardClick(A("a1"), { ctrlKey: true });
-    expect(vm.focus).toBe(A("a1"));
+    expect(vm.focus).toEqual([]);                    // nothing applied yet
+    expect(vm.staged).toEqual([A("a1")]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);   // board unchanged
+    vm.cardClick(T("t1"), { ctrlKey: true });
+    expect(vm.staged).toEqual([A("a1"), T("t1")]);
+    expect(vm.focus).toEqual([]);
+    window.document.dispatchEvent(new window.KeyboardEvent("keyup", { key: "Control" }));
+    expect(vm.focus).toEqual([A("a1"), T("t1")]);
+    expect(vm.ctrlHold).toBe(false);
+  });
+
+  test("a staged multi-focus narrows the board to the union of the chains", () => {
+    const { vm } = boot();
     vm.cardClick(A("a1"), { ctrlKey: true });
-    expect(vm.focus).toBe(null);
-    vm.cardClick(A("a1"), { metaKey: true });
-    expect(vm.focus).toBe(A("a1"));
-    vm.cardClick(A("a1"), { metaKey: true });
-    expect(vm.focus).toBe(null);
-    vm.cardClick(A("a1"), {});
-    expect(vm.focus).toBe(A("a1"));
+    vm.cardClick(T("t1"), { ctrlKey: true });
+    vm.applyStaged();
+    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], ["Tpl"], ["Src", "Src2"]]);
+  });
+
+  test("Ctrl+click toggles a staged box off again; release applies what is left", () => {
+    const { vm } = boot();
+    vm.cardClick(A("a1"), { ctrlKey: true });
+    vm.cardClick(T("t1"), { ctrlKey: true });
+    vm.cardClick(A("a1"), { ctrlKey: true });        // unstage a1
+    expect(vm.staged).toEqual([T("t1")]);
+    vm.applyStaged();
+    expect(vm.focus).toEqual([T("t1")]);
+  });
+
+  test("Ctrl/Cmd stage on top of an existing single focus; plain click replaces the multi-selection", () => {
+    const { vm } = boot();
+    vm.cardClick(T("t1"));                            // plain: focus the template
+    expect(vm.focus).toEqual([T("t1")]);
+    vm.cardClick(A("a1"), { metaKey: true });         // stage on top of it
+    expect(vm.staged).toEqual([T("t1"), A("a1")]);
+    vm.applyStaged();
+    expect(vm.focus).toEqual([T("t1"), A("a1")]);
+    vm.cardClick(A("a1"));                            // plain click: just this box
+    expect(vm.focus).toEqual([A("a1")]);
+  });
+
+  test("Show all clears a multi-selection", () => {
+    const { vm } = boot();
+    vm.cardClick(A("a1"), { ctrlKey: true });
+    vm.cardClick(T("t1"), { ctrlKey: true });
+    vm.applyStaged();
+    vm.clearFocus();
+    expect(vm.focus).toEqual([]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
   });
 
   test("loads every module and lays the four columns out", () => {

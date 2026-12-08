@@ -127,6 +127,14 @@ describe("tplMap focus and filter", () => {
     expect(names(tm.visibleIds(m, { focus: P("p2") }))).toEqual(["Get ints", "Interfaces", "Other"]);
   });
 
+  test("several focus roots narrow the board to the union of their chains", () => {
+    // union of a2's chain (Get ints chain, p2-side) and s2's (nothing related)
+    expect(names(tm.visibleIds(m, { focus: [S("s2"), P("p2")] }))).toEqual(["Get ints", "Interfaces", "Other", "Unused source"]);
+    // a single-element array behaves like a single id; an empty array shows everything
+    expect(names(tm.visibleIds(m, { focus: [A("a1")] }))).toEqual(names(tm.visibleIds(m, { focus: A("a1") })));
+    expect(Object.keys(tm.visibleIds(m, { focus: [] })).length).toBe(Object.keys(tm.visibleIds(m, {})).length);
+  });
+
   test("a data source's focus reaches everything that uses it, to the profiles; an unused one shows alone", () => {
     expect(names(tm.visibleIds(m, { focus: S("s1") }))).toEqual(
       ["Get ints", "Interfaces", "Loopback", "Make loopback", "Other", "Single loopback"]);

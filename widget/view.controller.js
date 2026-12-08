@@ -4,7 +4,7 @@
    Copyright end */
 "use strict";
 // VIEW controller. The harness/SOAR resolves the name as `<name><numericVersion>DevCtrl`
-// -- ztpTemplateMap102DevCtrl for v1.0.2. `widget bump` rewrites the suffix; never hand-edit it.
+// -- ztpTemplateMap110DevCtrl for v1.1.0. `widget bump` rewrites the suffix; never hand-edit it.
 //
 // All the rules (nodes, edges, usage, focus, what a drop means) live in the pure
 // module widgetAssets/js/tplMap.js (window.tplMap). This controller loads the
@@ -14,7 +14,7 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("ztpTemplateMap102DevCtrl", ztpTemplateMap102DevCtrl)
+    .controller("ztpTemplateMap110DevCtrl", ztpTemplateMap110DevCtrl)
     // One directive carries the drag and drop plumbing for a box, because
     // AngularJS has no ng-dragstart/ng-drop. It only forwards to the controller.
     .directive("ztpTmDnd", function () {
@@ -85,9 +85,9 @@
       };
     });
 
-  ztpTemplateMap102DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
+  ztpTemplateMap110DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
 
-  function ztpTemplateMap102DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
+  function ztpTemplateMap110DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
     var tm = $window.tplMap;
     var PAGE = 500;
     var ADD_STEP_PLAYBOOK = "Add Step from Action to Device or Automation Profile";
@@ -101,7 +101,9 @@
       kinds: { source: true, template: true, action: true, profile: true },
       kindList: [],              // the kind pills, in column order (set below once the order is known)
       model: null,
-      focus: null,               // record id the board is narrowed to
+      focus: [],                   // record id(s) the board is narrowed to (roots; board shows the union of their chains)
+      staged: [],                  // boxes toggled with Ctrl/Cmd+click while the key is held; applied to focus on keyup
+      ctrlHold: false,             // a Ctrl/Cmd-click gesture is in progress (staged is live)
       selected: null,            // record id shown in the detail panel
       hover: null,
       dragging: null,
@@ -315,14 +317,16 @@
           col: els[i].getAttribute("data-kind"),
         };
       }
-      var emphasis = vm.hover || vm.focus || vm.selected;
+      var emphasis = {};
+      [vm.hover].concat(vm.focus, [vm.selected]).forEach(function (id) { if (id) emphasis[id] = true; });
+      var hasEmphasis = Object.keys(emphasis).length > 0;
       vm.lines = vm.model.edges.filter(function (e) {
         return pos[e.a] && pos[e.b];
       }).map(function (e) {
         var a = pos[e.a], b = pos[e.b];
         if (a.l > b.l) { var t = a; a = b; b = t; }
-        var hot = !!emphasis && (e.a === emphasis || e.b === emphasis);
-        return { key: e.key, hot: hot, dim: !!emphasis && !hot,
+        var hot = hasEmphasis && (emphasis[e.a] || emphasis[e.b]);
+        return { key: e.key, hot: !!hot, dim: hasEmphasis && !hot,
                  x1: a.r, y1: a.y, x2: b.l, y2: b.y,
                  mid: (a.r + b.l) / 2 };
       });
@@ -493,7 +497,14 @@
         else if (vm.selected) vm.closeDetail();
       });
     }
+    // Lifting Ctrl/Cmd applies the staged Ctrl+click selection as the focus.
+    function onKeyUp(e) {
+      if (e.ctrlKey || e.metaKey) return;         // still holding a modifier
+      if (!vm.ctrlHold) return;
+      $scope.$apply(function () { vm.applyStaged(); });
+    }
     $window.document.addEventListener("keydown", onKey);
+    $window.document.addEventListener("keyup", onKeyUp);
     // A popover closes when you click away from it (a click on a card still selects that card).
     function onAway(e) {
       if (vm.placement !== "anchored" || (!vm.selected && !vm.historyOpen && !vm.infoOpen) || vm.pending) return;
@@ -506,6 +517,7 @@
     $window.document.addEventListener("click", onAway);
     $scope.$on("$destroy", function () {
       $window.document.removeEventListener("keydown", onKey);
+      $window.document.removeEventListener("keyup", onKeyUp);
       $window.document.removeEventListener("click", onAway);
     });
     // The list carries no scripts. Read the one record (cached) when its box is opened.
@@ -525,17 +537,40 @@
     vm.isLong = function (v) { return typeof v === "string" && (v.split("\n").length > 8 || v.length > 600); };
     vm.toggle = function (id, key) { vm.expanded[id + "|" + key] = !vm.expanded[id + "|" + key]; };
     vm.isExpanded = function (id, key) { return !!vm.expanded[id + "|" + key]; };
-    // Focus narrows the board to a record's chain. Clicking a card focuses it; clicking the focused card again
-    // shows everything. Ctrl+click (Cmd on macOS) does the same, for anyone whose click lands on a draggable
-    // card or who expects a modifier. It does not open the detail card: that is the card's Details button (vm.select).
-    vm.focusOn = function (id) { vm.focus = id; refresh(); };
+    // Focus narrows the board to a record's chain (or the union of several records' chains).
+    // Plain click: focus that card alone; clicking the already-focused card again shows everything.
+    // Ctrl/Cmd+click: stage the card in a pending selection while the key is held; NOTHING moves until the
+    // key comes up, and then the focus is the union of the staged cards' chains. Ctrl+click toggles a card
+    // off the staged selection. It does not open the detail card: that is the card's Details button (vm.select).
+    vm.focusOn = function (ids) { vm.focus = asArray(ids); refresh(); };
+    function asArray(ids) { return (Array.isArray(ids) ? ids : [ids]).filter(function (v, i, a) { return v && a.indexOf(v) === i; }); }
     vm.cardClick = function (id, $event) {
-      // Plain click and Ctrl/Cmd+click both toggle the focus; the event is optional (tests call this bare).
-      if (vm.focus === id) vm.clearFocus(); else vm.focusOn(id);
+      var mod = $event && ($event.ctrlKey || $event.metaKey);
+      if (mod) {
+        if (!vm.ctrlHold) { vm.staged = vm.focus.slice(); vm.ctrlHold = true; }
+        var i = vm.staged.indexOf(id);
+        if (i >= 0) vm.staged.splice(i, 1); else vm.staged.push(id);
+        return;                                     // no board change until the key comes up
+      }
+      vm.staged = []; vm.ctrlHold = false;
+      if (vm.focus.length === 1 && vm.focus[0] === id) vm.clearFocus(); else vm.focus = [id];
+      refresh();
     };
-    vm.clearFocus = function () { vm.focus = null; refresh(); };
+    // Releasing Ctrl/Cmd applies the staged selection as the focus (union of chains).
+    vm.applyStaged = function () {
+      if (!vm.ctrlHold) return;
+      vm.focus = asArray(vm.staged);
+      vm.ctrlHold = false;
+      refresh();
+    };
+    vm.clearFocus = function () { vm.focus = []; vm.staged = []; vm.ctrlHold = false; refresh(); };
     vm.reload = function () { vm.notice = null; load(); };
-    vm.focusNode = function () { return vm.focus && vm.model ? vm.model.nodes[vm.focus] : null; };
+    vm.focusNames = function () {
+      if (!vm.model || !vm.focus.length) return "";
+      var names = vm.focus.map(function (id) { return vm.model.nodes[id] ? vm.model.nodes[id].name : id; });
+      return names.length <= 3 ? names.join(", ") : names.slice(0, 3).join(", ") + " +" + (names.length - 3) + " more";
+    };
+    vm.focusNode = function () { return vm.focus.length === 1 && vm.model ? vm.model.nodes[vm.focus[0]] : null; };
     vm.selectedNode = function () { return vm.selected && vm.model ? vm.model.nodes[vm.selected] : null; };
     vm.fmt = function (sec) { return tm.formatTime(sec); };
     vm.day = function (sec) { return tm.formatTime(sec).split(" ")[0]; };

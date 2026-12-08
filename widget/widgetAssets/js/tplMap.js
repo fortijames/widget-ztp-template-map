@@ -366,39 +366,44 @@
     return { nodes: nodes, order: order, edges: edges, adj: adj, runTotals: runTotals, stepIds: stepIds };
   }
 
-  // Focus on one record: its whole chain along the pipeline, not just its direct links.
+  // Focus on one or more records: their whole chains along the pipeline, not just their direct links.
   //   data sources -> templates -> actions -> profiles
   // From the focused record, walk DOWNSTREAM (toward data sources: what it uses) and UPSTREAM
   // (toward profiles: what uses it), each step to a strictly different rank in the same direction,
   // to the end. It never turns sideways or back, so it does not fan out through siblings: focusing
   // a profile shows its actions, their templates and those templates' data sources, but not the
-  // other templates that happen to share one of those data sources.
+  // other templates that happen to share one of those data sources. Several records focus to the
+  // UNION of their chains. Accepts a single id or an array of ids.
   var RANK = { source: 0, template: 1, action: 2, profile: 3 };
   function focusSet(model, id) {
-    if (!id || !model.nodes[id]) return null;
+    var roots = asList(id).filter(function (v) { return v && model.nodes[v]; });
+    if (!roots.length) return null;
     var set = {};
-    set[id] = true;
-    [-1, 1].forEach(function (dir) {
-      var seen = {}, stack = [id];
-      seen[id] = true;
-      while (stack.length) {
-        var x = stack.pop();
-        model.adj[x].forEach(function (o) {
-          if (seen[o]) return;
-          var step = RANK[model.nodes[o].kind] - RANK[model.nodes[x].kind];
-          if (step * dir <= 0) return;           // wrong direction (or same rank): stop here
-          seen[o] = true; set[o] = true; stack.push(o);
-        });
-      }
+    roots.forEach(function (rootId) {
+      set[rootId] = true;
+      [-1, 1].forEach(function (dir) {
+        var seen = {}, stack = [rootId];
+        seen[rootId] = true;
+        while (stack.length) {
+          var x = stack.pop();
+          model.adj[x].forEach(function (o) {
+            if (seen[o]) return;
+            var step = RANK[model.nodes[o].kind] - RANK[model.nodes[x].kind];
+            if (step * dir <= 0) return;           // wrong direction (or same rank): stop here
+            seen[o] = true; set[o] = true; stack.push(o);
+          });
+        }
+      });
     });
     return set;
   }
 
-  // Which boxes show. focus (id|null), text filter, and which kinds are on.
+  // Which boxes show. focus (id | array of ids | null), text filter, and which kinds are on.
   function visibleIds(model, opts) {
     opts = opts || {};
     var q = (opts.text || "").trim().toLowerCase();
-    var focus = focusSet(model, opts.focus);
+    var focusRoots = asList(opts.focus).filter(Boolean);
+    var focus = focusSet(model, focusRoots);
     var kinds = opts.kinds || {};
     var out = {};
     Object.keys(model.nodes).forEach(function (id) {
@@ -408,8 +413,8 @@
       if (q && !(n.name.toLowerCase().indexOf(q) >= 0 ||
                  (n.subtitle || "").toLowerCase().indexOf(q) >= 0 ||
                  n.tags.join(" ").toLowerCase().indexOf(q) >= 0)) {
-        // A focused neighbour stays visible even when the text misses it.
-        if (!(focus && id === opts.focus)) return;
+        // A focused root stays visible even when the text misses it.
+        if (focusRoots.indexOf(id) < 0) return;
       }
       out[id] = true;
     });

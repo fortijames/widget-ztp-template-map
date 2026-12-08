@@ -1,5 +1,5 @@
 <!-- VIEW template. No data-ng-controller on the root: the harness/SOAR wraps the widget. -->
-<script src="ztpTemplateMap-1.0.2/widgetAssets/js/tplMap.js"></script>
+<script src="ztpTemplateMap-1.1.0/widgetAssets/js/tplMap.js"></script>
 <style>
 .tpm{--tpm-bg:#14181f;--tpm-card:#1d232d;--tpm-line:#6a7d99;--tpm-text:#e6eaf0;--tpm-mute:#8b97a8;--tpm-focus:#4aa3ff;
   --tpm-source:#35c4a6;--tpm-template:#b78cff;--tpm-action:#ffb454;--tpm-profile:#5fa8ff;
@@ -46,6 +46,7 @@
 .tpm-has-sel .tpm-box:not(.sel):not(.focus):not(.target):not(.over):not(.refuse){opacity:.72}
 .tpm-has-sel .tpm-box:not(.sel):not(.focus):not(.target):not(.over):not(.refuse):hover{opacity:1}
 .tpm-box{transition:background .08s,box-shadow .08s,opacity .12s}.tpm-box.focus{outline:2px solid var(--tpm-focus);background:#223045}
+.tpm-box.staged{outline:2px dashed var(--tpm-focus);outline-offset:1px;background:#223045}
 .tpm-box.target{border-top-color:#3c8f5a;border-right-color:#3c8f5a;border-bottom-color:#3c8f5a;background:#1a2a24}
 .tpm-box.over{outline:2px solid #46e070;outline-offset:0;background:#1f4a35;box-shadow:0 0 12px rgba(70,224,112,.5)}
 .tpm-box.refuse{outline:2px solid #ff5c5c;outline-offset:0;background:#3a2023;cursor:not-allowed}
@@ -183,8 +184,8 @@
     <button type="button" class="tpm-btn" data-ng-click="vm.reload()" data-testid="tpm-reload">Refresh</button>
   </div>
 
-  <div class="tpm-focusbar" data-ng-if="vm.focusNode()" data-testid="tpm-focusbar">
-    <span>Focused on <b data-testid="tpm-focus-name">{{ vm.focusNode().name }}</b> and its related records</span>
+  <div class="tpm-focusbar" data-ng-if="vm.focus.length" data-testid="tpm-focusbar">
+    <span>Focused on <b data-testid="tpm-focus-name">{{ vm.focusNames() }}</b> and the related records</span>
     <button type="button" class="tpm-btn" data-ng-click="vm.clearFocus()" data-testid="tpm-clear-focus">Show all</button>
   </div>
   <div class="tpm-notice" data-ng-if="vm.notice" data-ng-class="vm.notice.kind" data-testid="tpm-notice">{{ vm.notice.text }}</div>
@@ -222,7 +223,7 @@
         <div class="tpm-colbody" data-testid="tpm-colbody-{{ col.kind }}">
         <div class="tpm-box" data-ng-repeat="n in col.items track by n.id"
              data-node-id="{{ n.id }}" data-kind="{{ n.kind }}" data-testid="tpm-node"
-             data-ng-class="[vm.selected === n.id ? 'sel' : '', vm.focus === n.id ? 'focus' : '', vm.dropState(n.id), vm.layout === 'health' ? vm.railClass(n) : '']" data-drop-state="{{ vm.dropState(n.id) }}"
+             data-ng-class="[vm.selected === n.id ? 'sel' : '', vm.focus.indexOf(n.id) >= 0 ? 'focus' : '', vm.staged.indexOf(n.id) >= 0 ? 'staged' : '', vm.dropState(n.id), vm.layout === 'health' ? vm.railClass(n) : '']" data-drop-state="{{ vm.dropState(n.id) }}"
              data-ng-click="vm.cardClick(n.id, $event)" data-ng-mouseenter="vm.setHover(n.id)" data-ng-mouseleave="vm.setHover(null)"
              data-ng-attr-draggable="{{ vm.canDrag(n.id) ? 'true' : 'false' }}" data-ztp-tm-dnd="n.id" data-ztp-tm-on-drag="vm.dragStart($id)" data-ztp-tm-on-drag-end="vm.dragEnd()"
              data-ztp-tm-can-drop="vm.canDrop($id)" data-ztp-tm-on-over="vm.overStart($id)" data-ztp-tm-on-leave="vm.overEnd($id)" data-ztp-tm-on-drop="vm.drop($id)"
@@ -294,7 +295,6 @@
           </div>
         </div>
         <div class="tpm-skel" data-ng-repeat="i in vm.skeleton" data-ng-if="vm.isLoading(col.kind) && !col.items.length" data-testid="tpm-skel"></div>
-        <div class="tpm-empty" data-ng-if="!col.items.length && !vm.isLoading(col.kind)">None</div>
         </div>
       </div>
     </div>
