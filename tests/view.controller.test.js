@@ -9,7 +9,7 @@ require("../widget/view.controller.js");
 
 const ngModule = window.angular.mock.module;
 const ngInject = window.angular.mock.inject;
-const CTRL = "ztpTemplateMap110DevCtrl";
+const CTRL = "ztpTemplateMap120DevCtrl";
 const A = (u) => "/api/3/ztpf_automation_actions/" + u;
 const S = (u) => "/api/3/ztpf_metadata_sources/" + u;
 const T = (u) => "/api/3/ztpf_templates/" + u;
@@ -66,22 +66,22 @@ describe("ztpTemplateMap view controller", () => {
     const { vm } = boot();
     const kinds = () => vm.columns.map((c) => c.kind);
     vm.moveCol("source", -1);
-    expect(kinds()).toEqual(["profile", "action", "source", "template"]);
+    expect(kinds()).toEqual(["profile", "steps", "action", "source", "template"]);
     vm.moveCol("profile", -1);                                   // already first: nothing moves
-    expect(kinds()).toEqual(["profile", "action", "source", "template"]);
+    expect(kinds()).toEqual(["profile", "steps", "action", "source", "template"]);
     vm.dropCol("template", "profile");                           // a header dropped on another takes its place
-    expect(kinds()).toEqual(["template", "profile", "action", "source"]);
-    expect(vm.kindList.map((k) => k.kind)).toEqual(kinds());     // the kind pills follow the columns
-    expect(JSON.parse(window.localStorage.getItem(COLS))).toEqual(kinds());
+    expect(kinds()).toEqual(["template", "profile", "steps", "action", "source"]);
+    expect(vm.kindList.map((k) => k.kind)).toEqual(["template", "profile", "action", "source"]);   // the kind pills are the saved kinds
+    expect(JSON.parse(window.localStorage.getItem(COLS))).toEqual(["template", "profile", "action", "source"]);
     expect(vm.colsMoved()).toBe(true);
     vm.resetCols();
-    expect(kinds()).toEqual(["profile", "action", "template", "source"]);
+    expect(kinds()).toEqual(["profile", "steps", "action", "template", "source"]);
   });
 
   test.each([
-    ["a saved order is used", JSON.stringify(["source", "template", "action", "profile"]), ["source", "template", "action", "profile"]],
-    ["a broken order falls back to the default", JSON.stringify(["source", "source", "x"]), ["profile", "action", "template", "source"]],
-    ["garbage falls back to the default", "not json", ["profile", "action", "template", "source"]],
+    ["a saved order is used", JSON.stringify(["source", "template", "action", "profile"]), ["source", "template", "action", "steps", "profile"]],
+    ["a broken order falls back to the default", JSON.stringify(["source", "source", "x"]), ["profile", "steps", "action", "template", "source"]],
+    ["garbage falls back to the default", "not json", ["profile", "steps", "action", "template", "source"]],
   ])("column order from storage: %s", (_, saved, want) => {
     window.localStorage.setItem(COLS, saved);
     expect(boot().vm.columns.map((c) => c.kind)).toEqual(want);
@@ -92,10 +92,10 @@ describe("ztpTemplateMap view controller", () => {
     vm.cardClick(A("a1"));
     expect(vm.focus).toEqual([A("a1")]);
     expect(vm.selected).toBeFalsy();                             // details only from the Details button
-    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], [], ["Src"]]);
+    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Step"], ["Act"], [], ["Src"]]);
     vm.cardClick(A("a1"));
     expect(vm.focus).toEqual([]);
-    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 1, 2]);
   });
 
   test("Ctrl+click stages boxes; the board does not move until the modifier is released", () => {
@@ -103,7 +103,7 @@ describe("ztpTemplateMap view controller", () => {
     vm.cardClick(A("a1"), { ctrlKey: true });
     expect(vm.focus).toEqual([]);                    // nothing applied yet
     expect(vm.staged).toEqual([A("a1")]);
-    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);   // board unchanged
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 1, 2]);   // board unchanged
     vm.cardClick(T("t1"), { ctrlKey: true });
     expect(vm.staged).toEqual([A("a1"), T("t1")]);
     expect(vm.focus).toEqual([]);
@@ -117,7 +117,7 @@ describe("ztpTemplateMap view controller", () => {
     vm.cardClick(A("a1"), { ctrlKey: true });
     vm.cardClick(T("t1"), { ctrlKey: true });
     vm.applyStaged();
-    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], ["Tpl"], ["Src", "Src2"]]);
+    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Step"], ["Act"], ["Tpl"], ["Src", "Src2"]]);
   });
 
   test("Ctrl+click toggles a staged box off again; release applies what is left", () => {
@@ -149,23 +149,23 @@ describe("ztpTemplateMap view controller", () => {
     vm.applyStaged();
     vm.clearFocus();
     expect(vm.focus).toEqual([]);
-    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 1, 2]);
   });
 
-  test("loads every module and lays the four columns out", () => {
+  test("loads every module and lays the five columns out (Steps pinned next to Profiles)", () => {
     const { vm } = boot();
     expect(vm.state).toBe("ready");
-    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "action", "template", "source"]);
-    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "steps", "action", "template", "source"]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 1, 2]);
     expect(vm.model.nodes[A("a1")].uses.count).toBe(3);
   });
 
   test("focus narrows the board to the record and its neighbours; clearing restores it", () => {
     const { vm, $scope } = boot();
     vm.focusOn(A("a1"));
-    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], [], ["Src"]]);
+    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Step"], ["Act"], [], ["Src"]]);
     vm.clearFocus();
-    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 1, 2]);
     $scope.$destroy();
   });
 
@@ -304,19 +304,19 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.progress.done).toBe(3);
     const filled = vm.columns.filter((c) => c.items.length).length;
     expect(filled).toBeGreaterThan(0);
-    expect(filled).toBeLessThan(4);
+    expect(filled).toBeLessThan(5);
     $httpBackend.flush();
     expect(vm.progress.done).toBe(7);
     expect(vm.loadingAny()).toBe(false);
     expect(vm.loadingLabel).toBe("");
-    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 1, 2]);
   });
 
   test("a dataset that fails is reported and the rest of the board still loads", () => {
     const { vm } = boot({ usageFails: true });
     expect(vm.progress.errors).toHaveLength(1);                  // runs use the other body: they loaded
     expect(vm.progress.errors[0]).toMatch(/usage.*boom/);
-    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 1, 2]);
     expect(vm.model.nodes[A("a1")].uses.count).toBe(0);
   });
 
@@ -377,10 +377,10 @@ describe("ztpTemplateMap view controller", () => {
     vm.kinds.action = false;                           // a pill alone counts
     expect(vm.filtersActive()).toBe(true);
     $scope.$digest();
-    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 0, 1, 2]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 0, 1, 2]);
     vm.clearFilters();
     $scope.$digest();
-    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 1, 2]);
   });
 
   test("a drop writes from the record's links as they are NOW, not as the board last loaded them", () => {
@@ -663,5 +663,88 @@ describe("ztpTemplateMap view controller", () => {
       expect(vm.infoOpen).toBe(false);
       $scope.$destroy();
     });
+  });
+
+
+  test("the Steps column is pinned after Profiles by default (the side facing Actions)", () => {
+    const { vm } = boot();
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "steps", "action", "template", "source"]);
+  });
+
+  test("with Actions to the left of Profiles the pinned Steps column flips to the left side", () => {
+    window.localStorage.setItem(COLS, JSON.stringify(["action", "profile", "template", "source"]));
+    const { vm } = boot();
+    expect(vm.columns.map((c) => c.kind)).toEqual(["action", "steps", "profile", "template", "source"]);
+  });
+
+  test("a step box shows Step # and the name; clicking it focuses the profile", () => {
+    const { vm } = boot();
+    const stepsCol = vm.columns.find((c) => c.kind === "steps");
+    expect(stepsCol.items).toHaveLength(1);
+    expect(stepsCol.items[0].sequence).toBe(1);
+    expect(stepsCol.items[0].name).toBe("Step");
+    vm.stepClick(stepsCol.items[0], {});
+    expect(vm.focus).toEqual([P("p1")]);
+  });
+
+  test("a step click stages its profile under Ctrl like a plain profile click", () => {
+    const { vm } = boot();
+    const step = vm.model.nodes["/api/3/ztpf_automation_profile_steps/ps1"];
+    vm.stepClick(step, { ctrlKey: true });
+    expect(vm.focus).toEqual([]);                    // staged, not applied
+    expect(vm.staged).toEqual([P("p1")]);
+    vm.applyStaged();
+    expect(vm.focus).toEqual([P("p1")]);
+  });
+
+  test("the pinned steps column follows the profiles filter", () => {
+    const { vm, $scope } = boot();
+    vm.kinds.profile = false;                         // hide the pill
+    $scope.$digest();
+    const stepsCol = vm.columns.find((c) => c.kind === "steps");
+    expect(stepsCol.items).toHaveLength(0);
+  });
+
+  test("opening a step reads the record and shows its arguments", () => {
+    const { vm, $httpBackend } = boot();
+    const STEP = "/api/3/ztpf_automation_profile_steps/ps1";
+    $httpBackend.whenGET(STEP).respond({
+      "@id": STEP, stepSequence: 1, name: "Step", triggerKey: "ZTPF Validate Data",
+      stepARGS: "--device {{ device }} --force",
+      ztpfAutomationProfiles: { "@id": P("p1"), name: "Prof" },
+      ztpfAutomationActions: { "@id": A("a1"), name: "Act" },
+    });
+    vm.select(STEP);
+    $httpBackend.flush();
+    const d = vm.detailOf(STEP);
+    expect(d.state).toBe("ready");
+    const keys = d.fields.map((f) => f.key);
+    expect(keys).toEqual(expect.arrayContaining(["stepSequence", "name", "triggerKey", "stepARGS", "profile", "action"]));
+    expect(d.fields.find((f) => f.key === "stepARGS").value).toContain("--device");
+  });
+
+  test("the widget exposes its version, shown by default", () => {
+    const { vm } = boot();
+    const info = require("../widget/info.json");
+    expect(vm.widgetVersion).toBe(info.version);
+    expect(vm.showVersion).toBe(true);
+  });
+
+  test("the pinned steps column cannot be reordered", () => {
+    const { vm } = boot();
+    const before = vm.columns.map((c) => c.kind);
+    vm.dropCol("steps", "action");
+    vm.dropCol("action", "steps");
+    expect(vm.columns.map((c) => c.kind)).toEqual(before);
+    expect(window.localStorage.getItem(COLS)).toBe(null);
+  });
+
+  test("a step box is not a drop target while dragging a card", () => {
+    const { vm } = boot();
+    const step = vm.model.nodes["/api/3/ztpf_automation_profile_steps/ps1"];
+    vm.dragStart(A("a1"));
+    expect(vm.dropState(step.id)).toBe("");          // not an accepting target: no highlight
+    vm.overStart(step.id);                            // pointer over it: explicitly refused
+    expect(vm.dropState(step.id)).toBe("refuse");
   });
 });

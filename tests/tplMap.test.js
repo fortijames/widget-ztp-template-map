@@ -514,3 +514,68 @@ describe("tplMap trend, health and steps figures", () => {
     expect(m.nodes[P("X")].stepNames).toEqual(["First", "Second"]);
   });
 });
+
+describe("tplMap steps", () => {
+  const STEP = "/api/3/ztpf_automation_profile_steps/ps1";
+  const stepsRaw = () => ({
+    templates: [],
+    sources: [],
+    actions: [{ "@id": A("a1"), name: "Act" }],
+    profiles: [{ "@id": P("p1"), name: "Prof" }],
+    profileSteps: [
+      { "@id": STEP, name: "Confirm", stepSequence: 1, triggerKey: "ZTPF Validate", stepARGS: "",
+        ztpfAutomationActions: { "@id": A("a1") }, ztpfAutomationProfiles: { "@id": P("p1") } },
+      { "@id": "/api/3/ztpf_automation_profile_steps/ps2", name: "Routing step", stepSequence: 2,
+        ztpfAutomationActions: null, ztpfAutomationProfiles: { "@id": P("p1") } },
+    ],
+    usage: [],
+    runs: [],
+  });
+  const m = tm.build(stepsRaw());
+
+  test("profile steps are registered as nodes, out of KINDS and out of every order array", () => {
+    expect(tm.KINDS).toEqual(["source", "template", "action", "profile"]);
+    expect(m.order.profile).toBeDefined();
+    expect(m.order.step).toBeUndefined();
+    expect(m.nodes[STEP]).toBeDefined();
+    expect(m.nodes[STEP].kind).toBe("step");
+    expect(m.nodes[STEP].sequence).toBe(1);
+    expect(m.nodes[STEP].profileId).toBe(P("p1"));
+    expect(m.nodes[STEP].actionId).toBe(A("a1"));
+    expect(m.steps).toContain(STEP);
+    expect(m.steps).toHaveLength(2);
+  });
+
+  test("a routing step with no action node still registers", () => {
+    const r = m.nodes["/api/3/ztpf_automation_profile_steps/ps2"];
+    expect(r).toBeDefined();
+    expect(r.actionId).toBe(null);
+  });
+
+  test("a step's fields for the detail panel carry Step #, Name, Trigger and Args", () => {
+    const fields = tm.fieldsFor("step", {
+      "@id": STEP, stepSequence: 2, name: "Confirm", triggerKey: "ZTPF Validate",
+      stepARGS: "--device {{ var }} --force",
+      ztpfAutomationProfiles: { "@id": P("p1"), name: "Prof" },
+      ztpfAutomationActions: { "@id": A("a1"), name: "Act" },
+    });
+    const byKey = {};
+    fields.forEach((f) => { byKey[f.key] = f; });
+    expect(byKey.stepSequence.value).toBe(2);
+    expect(byKey.name.value).toBe("Confirm");
+    expect(byKey.triggerKey.value).toBe("ZTPF Validate");
+    expect(byKey.stepARGS.value).toContain("--device");
+    expect(byKey.profile.value).toBe("Prof");
+    expect(byKey.action.value).toBe("Act");
+  });
+
+  test("focusing any node does not pull step nodes into the visible set by themselves", () => {
+    // steps are never chain roots and carry no edges, so a board filtered by focus hides them
+    expect(tm.visibleIds(m, { focus: P("p1") })[STEP]).toBeUndefined();
+  });
+
+  test("with no filter every step is enumerated in the visible set", () => {
+    const v = tm.visibleIds(m, {});
+    expect(v[STEP]).toBe(true);
+  });
+});

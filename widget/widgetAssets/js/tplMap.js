@@ -28,9 +28,10 @@
     template: "ztpf_templates",
     action: "ztpf_automation_actions",
     profile: "ztpf_automation_profiles",
+    step: "ztpf_automation_profile_steps",
   };
   var KINDS = ["source", "template", "action", "profile"];
-  var KIND_LABEL = { source: "Data sources", template: "Templates", action: "Actions", profile: "Profiles" };
+  var KIND_LABEL = { source: "Data sources", template: "Templates", action: "Actions", profile: "Profiles", step: "Steps" };
 
   function iriOf(v) {
     if (!v) return null;
@@ -113,6 +114,36 @@
       ]),
     };
   }
+  // A profile step: its sequence is the card title, the name the small line. Steps carry no edges and
+  // are NOT in KINDS (the board has no reorderable Steps column); they are registered as nodes so the
+  // detail panel, selection and focus code work unchanged, and the view builds the pinned Steps column
+  // from model.steps. Args are not in the list payload; clicking Details fetches the record (stepARGS).
+  // A relation in a record is either an embedded object (GET one record: carries name) or a bare IRI
+  // (list projection: carries nothing).
+  function relName(rel) {
+    if (rel && typeof rel === "object" && rel.name) return rel.name;
+    return iriOf(rel);
+  }
+  function relId(rel) { return iriOf(rel); }
+  function stepNode(r) {
+    var seq = Number(r.stepSequence);
+    return {
+      id: iriOf(r), kind: "step", name: r.name || ("Step " + (isFinite(seq) ? seq : "?")),
+      subtitle: isFinite(seq) ? "Step " + seq : "",
+      sequence: isFinite(seq) ? seq : null,
+      profileId: relId(r.ztpfAutomationProfiles),
+      actionId: relId(r.ztpfAutomationActions),
+      tags: r.recordTags || [],
+      fields: present([
+        field("stepSequence", "Step #", r.stepSequence),
+        field("name", "Name", r.name),
+        field("triggerKey", "Trigger key", r.triggerKey),
+        field("stepARGS", "Arguments", asText(r.stepARGS), true),
+        field("profile", "Profile", relName(r.ztpfAutomationProfiles)),
+        field("action", "Action", relName(r.ztpfAutomationActions)),
+      ]),
+    };
+  }
   function profileNode(r) {
     return {
       id: iriOf(r), kind: "profile", name: r.name || "(unnamed)",
@@ -120,7 +151,7 @@
       fields: present([field("description", "Description", asText(r.description), true)]),
     };
   }
-  var BUILDERS = { source: sourceNode, template: templateNode, action: actionNode, profile: profileNode };
+  var BUILDERS = { source: sourceNode, template: templateNode, action: actionNode, profile: profileNode, step: stepNode };
 
   var MODULE_IRI = { action: "/api/3/ztpf_automation_actions/" };
 
@@ -174,6 +205,24 @@
     });
     asList(raw.profileSteps).forEach(function (st) {
       link(iriOf(st.ztpfAutomationActions), iriOf(st.ztpfAutomationProfiles));
+    });
+    // Steps become nodes too, so selection/details work; they get no edges and stay out of KINDS.
+    var steps = [];
+    asList(raw.profileSteps).forEach(function (st) {
+      var n = stepNode(st);
+      if (!n.id) return;
+      n.uses = { count: 0, first: null, last: null };
+      n.profileCount = 0;
+      // The list projection carries relations as bare IRIs: upgrade to the names now that the
+      // profile/action nodes are known.
+      var pName = n.profileId && nodes[n.profileId] ? nodes[n.profileId].name : null;
+      var aName = n.actionId && nodes[n.actionId] ? nodes[n.actionId].name : null;
+      n.fields.forEach(function (fl) {
+        if (fl.key === "profile" && pName) fl.value = pName;
+        if (fl.key === "action" && aName) fl.value = aName;
+      });
+      nodes[n.id] = n;
+      steps.push(n.id);
     });
 
     // Usage: one aggregate row per action, {action: <uuid>, n, first, last}
@@ -363,7 +412,7 @@
       n.weeklyPeak = Math.max.apply(null, weeks);
       n.stepNames = (profileNames[id] || []).slice();
     });
-    return { nodes: nodes, order: order, edges: edges, adj: adj, runTotals: runTotals, stepIds: stepIds };
+    return { nodes: nodes, order: order, edges: edges, adj: adj, runTotals: runTotals, stepIds: stepIds, steps: steps };
   }
 
   // Focus on one or more records: their whole chains along the pipeline, not just their direct links.

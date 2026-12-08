@@ -4,7 +4,7 @@
    Copyright end */
 "use strict";
 // VIEW controller. The harness/SOAR resolves the name as `<name><numericVersion>DevCtrl`
-// -- ztpTemplateMap110DevCtrl for v1.1.0. `widget bump` rewrites the suffix; never hand-edit it.
+// -- ztpTemplateMap120DevCtrl for v1.2.0. `widget bump` rewrites the suffix; never hand-edit it.
 //
 // All the rules (nodes, edges, usage, focus, what a drop means) live in the pure
 // module widgetAssets/js/tplMap.js (window.tplMap). This controller loads the
@@ -14,7 +14,7 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("ztpTemplateMap110DevCtrl", ztpTemplateMap110DevCtrl)
+    .controller("ztpTemplateMap120DevCtrl", ztpTemplateMap120DevCtrl)
     // One directive carries the drag and drop plumbing for a box, because
     // AngularJS has no ng-dragstart/ng-drop. It only forwards to the controller.
     .directive("ztpTmDnd", function () {
@@ -65,6 +65,7 @@
         link: function (scope, el, attrs) {
           var node = el[0];
           var kind = function () { return scope.$eval(attrs.ztpTmColDnd); };
+          if (kind() === "steps") return;        // the pinned Steps column is not reorderable
           var isCol = function (e) { return !!(e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], TYPE) !== -1); };
           node.setAttribute("draggable", "true");
           node.addEventListener("dragstart", function (e) {
@@ -85,18 +86,21 @@
       };
     });
 
-  ztpTemplateMap110DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
+  ztpTemplateMap120DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
 
-  function ztpTemplateMap110DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
+  function ztpTemplateMap120DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
     var tm = $window.tplMap;
     var PAGE = 500;
     var ADD_STEP_PLAYBOOK = "Add Step from Action to Device or Automation Profile";
 
     $scope.config = angular.extend({}, { title: "ZTPF Template Map", openInNewTab: true }, config || {});
 
+    var VERSION = "1.2.0";       // keep in step with info.json; the lint test checks this
     var vm = $scope.vm = {
       state: "loading",          // loading | ready | error
       error: "",
+      widgetVersion: VERSION,
+      showVersion: $scope.config.showVersion !== false,   // config toggle, default on
       text: "",
       kinds: { source: true, template: true, action: true, profile: true },
       kindList: [],              // the kind pills, in column order (set below once the order is known)
@@ -270,6 +274,7 @@
     };
     /** A header dropped on another column's header: the dragged column takes that place. */
     vm.dropCol = function (from, to) {
+      if (from === "steps" || to === "steps") return;   // the pinned Steps column never moves
       var list = vm.colOrder.slice(), i = list.indexOf(from), j = list.indexOf(to);
       if (i < 0 || j < 0 || i === j) return;
       list.splice(i, 1); list.splice(j, 0, from);
@@ -290,6 +295,21 @@
             .map(function (id) { return vm.model.nodes[id]; }),
         };
       });
+      // The pinned Steps column: always next to Profiles, always on the side facing Actions
+      // (profiles -> steps -> actions). It is built here, never stored in the saved order.
+      var stepItems = (vm.model.steps || [])
+        .map(function (id) { return vm.model.nodes[id]; })
+        .filter(function (n) { return n && n.profileId && vm.visible[n.profileId]; })
+        .sort(function (a, b) {
+          var pa = vm.model.nodes[a.profileId], pb = vm.model.nodes[b.profileId];
+          var pn = ((pa && pa.name) || "").localeCompare((pb && pb.name) || "");
+          return pn !== 0 ? pn : ((a.sequence || 0) - (b.sequence || 0));
+        });
+      var stepsCol = { kind: "steps", label: "Steps", items: stepItems, pinned: true };
+      var pIdx = -1, aIdx = -1;
+      vm.columns.forEach(function (c, i) { if (c.kind === "profile") pIdx = i; if (c.kind === "action") aIdx = i; });
+      if (pIdx >= 0 && aIdx >= 0 && aIdx < pIdx) vm.columns.splice(pIdx, 0, stepsCol);
+      else vm.columns.splice(pIdx + 1, 0, stepsCol);
       // Once now, once after layout settles: the first paint of a cold page can land
       // after the first draw, and a board drawn against a zero-height layout has no links.
       $timeout(drawLines, 0);
@@ -587,6 +607,8 @@
         .sort(function (a, b) { return a.kind === b.kind ? a.name.localeCompare(b.name) : tm.KINDS.indexOf(a.kind) - tm.KINDS.indexOf(b.kind); });
     };
     vm.kindLabel = function (k) { return tm.KIND_LABEL[k]; };
+    // Clicking a step box behaves like clicking its profile (plain/Ctrl staging both work).
+    vm.stepClick = function (n, $event) { if (n && n.profileId) vm.cardClick(n.profileId, $event); };
     vm.openRecord = function (node) {
       var uuid = node.id.split("/").pop();
       var mod = tm.MODULES[node.kind];

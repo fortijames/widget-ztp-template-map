@@ -11,7 +11,7 @@ const path = require("path");
 const WIDGET = path.join(__dirname, "..", "widget");
 const read = (f) => fs.readFileSync(path.join(WIDGET, f), "utf8");
 const info = JSON.parse(read("info.json"));
-const numeric = info.version.split(".").map(Number).join("");   // 1.1.0 -> "110"
+const numeric = info.version.split(".").map(Number).join("");   // 1.2.0 -> "120"
 
 describe("ztpTemplateMap widget consistency lint", () => {
   test("info.json parses and carries a dotted numeric version", () => {
@@ -40,6 +40,11 @@ describe("ztpTemplateMap widget consistency lint", () => {
     expect(src).toContain(`.controller("${name}"`);
     expect(src).toContain(`function ${name}(`);
     expect(src).toContain(`${name}.$inject`);
+  });
+
+  test("the VERSION constant in view.controller.js matches info.json", () => {
+    const src = read("view.controller.js");
+    expect(src).toContain(`VERSION = "${info.version}"`);
   });
 
   test("no stale versioned names anywhere under widget/", () => {
