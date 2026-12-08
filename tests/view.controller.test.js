@@ -98,6 +98,20 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
   });
 
+  test("Ctrl+click (and Cmd+click) toggles the focus just like a plain click", () => {
+    const { vm } = boot();
+    vm.cardClick(A("a1"), { ctrlKey: true });
+    expect(vm.focus).toBe(A("a1"));
+    vm.cardClick(A("a1"), { ctrlKey: true });
+    expect(vm.focus).toBe(null);
+    vm.cardClick(A("a1"), { metaKey: true });
+    expect(vm.focus).toBe(A("a1"));
+    vm.cardClick(A("a1"), { metaKey: true });
+    expect(vm.focus).toBe(null);
+    vm.cardClick(A("a1"), {});
+    expect(vm.focus).toBe(A("a1"));
+  });
+
   test("loads every module and lays the four columns out", () => {
     const { vm } = boot();
     expect(vm.state).toBe("ready");

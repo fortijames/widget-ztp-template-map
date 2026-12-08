@@ -223,7 +223,7 @@
         <div class="tpm-box" data-ng-repeat="n in col.items track by n.id"
              data-node-id="{{ n.id }}" data-kind="{{ n.kind }}" data-testid="tpm-node"
              data-ng-class="[vm.selected === n.id ? 'sel' : '', vm.focus === n.id ? 'focus' : '', vm.dropState(n.id), vm.layout === 'health' ? vm.railClass(n) : '']" data-drop-state="{{ vm.dropState(n.id) }}"
-             data-ng-click="vm.cardClick(n.id)" data-ng-mouseenter="vm.setHover(n.id)" data-ng-mouseleave="vm.setHover(null)"
+             data-ng-click="vm.cardClick(n.id, $event)" data-ng-mouseenter="vm.setHover(n.id)" data-ng-mouseleave="vm.setHover(null)"
              data-ng-attr-draggable="{{ vm.canDrag(n.id) ? 'true' : 'false' }}" data-ztp-tm-dnd="n.id" data-ztp-tm-on-drag="vm.dragStart($id)" data-ztp-tm-on-drag-end="vm.dragEnd()"
              data-ztp-tm-can-drop="vm.canDrop($id)" data-ztp-tm-on-over="vm.overStart($id)" data-ztp-tm-on-leave="vm.overEnd($id)" data-ztp-tm-on-drop="vm.drop($id)"
              title="{{ vm.cardTip(n) }}">

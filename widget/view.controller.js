@@ -526,9 +526,13 @@
     vm.toggle = function (id, key) { vm.expanded[id + "|" + key] = !vm.expanded[id + "|" + key]; };
     vm.isExpanded = function (id, key) { return !!vm.expanded[id + "|" + key]; };
     // Focus narrows the board to a record's chain. Clicking a card focuses it; clicking the focused card again
-    // shows everything. It does not open the detail card: that is the card's Details button (vm.select).
+    // shows everything. Ctrl+click (Cmd on macOS) does the same, for anyone whose click lands on a draggable
+    // card or who expects a modifier. It does not open the detail card: that is the card's Details button (vm.select).
     vm.focusOn = function (id) { vm.focus = id; refresh(); };
-    vm.cardClick = function (id) { if (vm.focus === id) vm.clearFocus(); else vm.focusOn(id); };
+    vm.cardClick = function (id, $event) {
+      // Plain click and Ctrl/Cmd+click both toggle the focus; the event is optional (tests call this bare).
+      if (vm.focus === id) vm.clearFocus(); else vm.focusOn(id);
+    };
     vm.clearFocus = function () { vm.focus = null; refresh(); };
     vm.reload = function () { vm.notice = null; load(); };
     vm.focusNode = function () { return vm.focus && vm.model ? vm.model.nodes[vm.focus] : null; };
