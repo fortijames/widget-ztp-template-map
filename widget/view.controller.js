@@ -4,7 +4,7 @@
    Copyright end */
 "use strict";
 // VIEW controller. The harness/SOAR resolves the name as `<name><numericVersion>DevCtrl`
-// -- ztpTemplateMap120DevCtrl for v1.2.0. `widget bump` rewrites the suffix; never hand-edit it.
+// -- ztpTemplateMap130DevCtrl for v1.3.0. `widget bump` rewrites the suffix; never hand-edit it.
 //
 // All the rules (nodes, edges, usage, focus, what a drop means) live in the pure
 // module widgetAssets/js/tplMap.js (window.tplMap). This controller loads the
@@ -14,7 +14,7 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("ztpTemplateMap120DevCtrl", ztpTemplateMap120DevCtrl)
+    .controller("ztpTemplateMap130DevCtrl", ztpTemplateMap130DevCtrl)
     // One directive carries the drag and drop plumbing for a box, because
     // AngularJS has no ng-dragstart/ng-drop. It only forwards to the controller.
     .directive("ztpTmDnd", function () {
@@ -86,16 +86,16 @@
       };
     });
 
-  ztpTemplateMap120DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
+  ztpTemplateMap130DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
 
-  function ztpTemplateMap120DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
+  function ztpTemplateMap130DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
     var tm = $window.tplMap;
     var PAGE = 500;
     var ADD_STEP_PLAYBOOK = "Add Step from Action to Device or Automation Profile";
 
     $scope.config = angular.extend({}, { title: "ZTPF Template Map", openInNewTab: true }, config || {});
 
-    var VERSION = "1.2.0";       // keep in step with info.json; the lint test checks this
+    var VERSION = "1.3.0";       // keep in step with info.json; the lint test checks this
     var vm = $scope.vm = {
       state: "loading",          // loading | ready | error
       error: "",
@@ -108,6 +108,7 @@
       focus: [],                   // record id(s) the board is narrowed to (roots; board shows the union of their chains)
       staged: [],                  // boxes toggled with Ctrl/Cmd+click while the key is held; applied to focus on keyup
       ctrlHold: false,             // a Ctrl/Cmd-click gesture is in progress (staged is live)
+      expandedSteps: {},           // profileId -> true when its steps are expanded without a focus applied
       selected: null,            // record id shown in the detail panel
       hover: null,
       dragging: null,
@@ -297,15 +298,36 @@
       });
       // The pinned Steps column: always next to Profiles, always on the side facing Actions
       // (profiles -> steps -> actions). It is built here, never stored in the saved order.
-      var stepItems = (vm.model.steps || [])
-        .map(function (id) { return vm.model.nodes[id]; })
-        .filter(function (n) { return n && n.profileId && vm.visible[n.profileId]; })
-        .sort(function (a, b) {
-          var pa = vm.model.nodes[a.profileId], pb = vm.model.nodes[b.profileId];
-          var pn = ((pa && pa.name) || "").localeCompare((pb && pb.name) || "");
-          return pn !== 0 ? pn : ((a.sequence || 0) - (b.sequence || 0));
-        });
+      // With no focus applied the column shows one small "N steps" box per visible profile;
+      // clicking it expands just that profile's steps. Under an applied focus every visible
+      // profile's steps are shown flat.
+      var byProfile = {};
+      (vm.model.steps || []).forEach(function (id) {
+        var n = vm.model.nodes[id];
+        if (!n || !n.profileId || !vm.visible[n.profileId]) return;
+        (byProfile[n.profileId] = byProfile[n.profileId] || []).push(n);
+      });
+      var profIds = Object.keys(byProfile);
+      var profName = function (id) { return (vm.model.nodes[id] || {}).name || id; };
+      profIds.sort(function (a, b) { return profName(a).localeCompare(profName(b)); });
+      var focused = vm.focus.length > 0;
+      var stepItems = [];
+      profIds.forEach(function (pid) {
+        var list = byProfile[pid].sort(function (a, b) { return (a.sequence || 0) - (b.sequence || 0); });
+        if (!focused && !vm.expandedSteps[pid]) {
+          stepItems.push({ id: "stepsSummary:" + pid, kind: "stepsSummary", profileId: pid,
+                           profileName: profName(pid), count: list.length, name: list.length + (list.length === 1 ? " step" : " steps") });
+          return;
+        }
+        list.forEach(function (n) { stepItems.push(n); });
+        if (!focused) {
+          stepItems.push({ id: "stepsCollapse:" + pid, kind: "stepsCollapse", profileId: pid,
+                           profileName: profName(pid), count: list.length, name: "Hide " + list.length + (list.length === 1 ? " step" : " steps") });
+        }
+      });
       var stepsCol = { kind: "steps", label: "Steps", items: stepItems, pinned: true };
+      vm.stepsExpanded = function (pid) { return !!vm.expandedSteps[pid]; };
+      vm.toggleSteps = function (pid) { vm.expandedSteps[pid] = !vm.expandedSteps[pid]; refresh(); };
       var pIdx = -1, aIdx = -1;
       vm.columns.forEach(function (c, i) { if (c.kind === "profile") pIdx = i; if (c.kind === "action") aIdx = i; });
       if (pIdx >= 0 && aIdx >= 0 && aIdx < pIdx) vm.columns.splice(pIdx, 0, stepsCol);
@@ -340,16 +362,48 @@
       var emphasis = {};
       [vm.hover].concat(vm.focus, [vm.selected]).forEach(function (id) { if (id) emphasis[id] = true; });
       var hasEmphasis = Object.keys(emphasis).length > 0;
-      vm.lines = vm.model.edges.filter(function (e) {
-        return pos[e.a] && pos[e.b];
-      }).map(function (e) {
-        var a = pos[e.a], b = pos[e.b];
-        if (a.l > b.l) { var t = a; a = b; b = t; }
-        var hot = hasEmphasis && (emphasis[e.a] || emphasis[e.b]);
-        return { key: e.key, hot: !!hot, dim: hasEmphasis && !hot,
-                 x1: a.r, y1: a.y, x2: b.l, y2: b.y,
-                 mid: (a.r + b.l) / 2 };
+      // Steps rendered right now route the profile->action line through themselves.
+      var stepIds = vm.model.steps || [];
+      var stepsShown = {};
+      var focused = vm.focus.length > 0;
+      stepIds.forEach(function (sid) {
+        var n = vm.model.nodes[sid];
+        if (!n || !n.profileId || !vm.visible[n.profileId]) return;
+        if (focused || vm.expandedSteps[n.profileId]) stepsShown[sid] = n;
       });
+      function mkLine(key, a, b) {
+        var pa = pos[a], pb = pos[b];
+        if (!pa || !pb) return null;
+        if (pa.l > pb.l) { var t = pa; pa = pb; pb = t; }
+        var hot = hasEmphasis && (emphasis[a] || emphasis[b]);
+        return { key: key, hot: !!hot, dim: hasEmphasis && !hot,
+                 x1: pa.r, y1: pa.y, x2: pb.l, y2: pb.y, mid: (pa.r + pb.l) / 2 };
+      }
+      var out = [];
+      vm.model.edges.forEach(function (e) {
+        var na = vm.model.nodes[e.a], nb = vm.model.nodes[e.b];
+        var pId = na && na.kind === "profile" ? e.a : (nb && nb.kind === "profile" ? e.b : null);
+        var actId = na && na.kind === "action" ? e.a : (nb && nb.kind === "action" ? e.b : null);
+        var routed = [];
+        if (pId && actId) {
+          stepIds.forEach(function (sid) {
+            var st = stepsShown[sid];
+            if (st && st.profileId === pId && st.actionId === actId && pos[sid]) routed.push(sid);
+          });
+        }
+        if (routed.length) {
+          routed.forEach(function (sid) {
+            var l1 = mkLine(e.key + "|" + sid + "|1", pId, sid);
+            var l2 = mkLine(e.key + "|" + sid + "|2", sid, actId);
+            if (l1) out.push(l1);
+            if (l2) out.push(l2);
+          });
+          return;                              // the direct profile->action line is replaced
+        }
+        var l = mkLine(e.key, e.a, e.b);
+        if (l) out.push(l);
+      });
+      vm.lines = out;
     }
     function redraw() { $timeout(drawLines, 0); }
     var ro = null;   // watches the board once it exists (it sits behind ng-if until the load ends)

@@ -9,7 +9,7 @@ require("../widget/view.controller.js");
 
 const ngModule = window.angular.mock.module;
 const ngInject = window.angular.mock.inject;
-const CTRL = "ztpTemplateMap120DevCtrl";
+const CTRL = "ztpTemplateMap130DevCtrl";
 const A = (u) => "/api/3/ztpf_automation_actions/" + u;
 const S = (u) => "/api/3/ztpf_metadata_sources/" + u;
 const T = (u) => "/api/3/ztpf_templates/" + u;
@@ -677,14 +677,55 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.columns.map((c) => c.kind)).toEqual(["action", "steps", "profile", "template", "source"]);
   });
 
-  test("a step box shows Step # and the name; clicking it focuses the profile", () => {
+  test("with no focus applied the steps column collapses to a per-profile count box", () => {
     const { vm } = boot();
     const stepsCol = vm.columns.find((c) => c.kind === "steps");
     expect(stepsCol.items).toHaveLength(1);
-    expect(stepsCol.items[0].sequence).toBe(1);
+    expect(stepsCol.items[0].kind).toBe("stepsSummary");
+    expect(stepsCol.items[0].count).toBe(1);
+    expect(stepsCol.items[0].profileName).toBe("Prof");
+    expect(stepsCol.items[0].name).toBe("1 step");
+  });
+
+  test("clicking a profile's count box expands its steps; clicking Hide collapses them again", () => {
+    const { vm } = boot();
+    vm.toggleSteps(P("p1"));
+    let stepsCol = vm.columns.find((c) => c.kind === "steps");
+    expect(stepsCol.items.map((n) => n.kind)).toEqual(["step", "stepsCollapse"]);
     expect(stepsCol.items[0].name).toBe("Step");
-    vm.stepClick(stepsCol.items[0], {});
+    vm.toggleSteps(P("p1"));
+    stepsCol = vm.columns.find((c) => c.kind === "steps");
+    expect(stepsCol.items.map((n) => n.kind)).toEqual(["stepsSummary"]);
+  });
+
+  test("a step box shows Step # and the name; clicking it focuses the profile", () => {
+    const { vm } = boot();
+    vm.toggleSteps(P("p1"));
+    const step = vm.columns.find((c) => c.kind === "steps").items[0];
+    expect(step.kind).toBe("step");
+    expect(step.sequence).toBe(1);
+    expect(step.name).toBe("Step");
+    vm.stepClick(step, {});
     expect(vm.focus).toEqual([P("p1")]);
+    const focused = vm.columns.find((c) => c.kind === "steps");
+    expect(focused.items.map((n) => n.kind)).toEqual(["step"]);   // under focus: no collapse row
+  });
+
+  test("applying a focus shows the steps flat; clearing it collapses them again", () => {
+    const { vm } = boot();
+    vm.cardClick(A("a1"));
+    let stepsCol = vm.columns.find((c) => c.kind === "steps");
+    expect(stepsCol.items.map((n) => n.kind)).toEqual(["step"]);
+    vm.clearFocus();
+    stepsCol = vm.columns.find((c) => c.kind === "steps");
+    expect(stepsCol.items.map((n) => n.kind)).toEqual(["stepsSummary"]);
+  });
+
+  test("Ctrl-staging a box does not expand the collapsed steps (board unchanged until release)", () => {
+    const { vm } = boot();
+    vm.cardClick(A("a1"), { ctrlKey: true });
+    const stepsCol = vm.columns.find((c) => c.kind === "steps");
+    expect(stepsCol.items.map((n) => n.kind)).toEqual(["stepsSummary"]);
   });
 
   test("a step click stages its profile under Ctrl like a plain profile click", () => {
