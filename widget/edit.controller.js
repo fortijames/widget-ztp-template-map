@@ -9,11 +9,11 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("editZtpTemplateMap107DevCtrl", editZtpTemplateMap107DevCtrl);
+    .controller("editZtpTemplateMap108DevCtrl", editZtpTemplateMap108DevCtrl);
 
-  editZtpTemplateMap107DevCtrl.$inject = ["$scope", "$uibModalInstance", "config"];
+  editZtpTemplateMap108DevCtrl.$inject = ["$scope", "$uibModalInstance", "config"];
 
-  function editZtpTemplateMap107DevCtrl($scope, $uibModalInstance, config) {
+  function editZtpTemplateMap108DevCtrl($scope, $uibModalInstance, config) {
     // `$scope.config` is bound to the widget config the view will receive.
     $scope.config = angular.extend({}, { title: "ZTPF Template Map", openInNewTab: true, showVersion: true }, config || {});
 

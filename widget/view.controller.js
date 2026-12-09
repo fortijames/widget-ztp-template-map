@@ -4,7 +4,7 @@
    Copyright end */
 "use strict";
 // VIEW controller. The harness/SOAR resolves the name as `<name><numericVersion>DevCtrl`
-// -- ztpTemplateMap107DevCtrl for v1.0.7. `widget bump` rewrites the suffix; never hand-edit it.
+// -- ztpTemplateMap108DevCtrl for v1.0.8. `widget bump` rewrites the suffix; never hand-edit it.
 //
 // All the rules (nodes, edges, usage, focus, what a drop means) live in the pure
 // module widgetAssets/js/tplMap.js (window.tplMap). This controller loads the
@@ -14,7 +14,7 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("ztpTemplateMap107DevCtrl", ztpTemplateMap107DevCtrl)
+    .controller("ztpTemplateMap108DevCtrl", ztpTemplateMap108DevCtrl)
     // One directive carries the drag and drop plumbing for a box, because
     // AngularJS has no ng-dragstart/ng-drop. It only forwards to the controller.
     .directive("ztpTmDnd", function () {
@@ -86,16 +86,16 @@
       };
     });
 
-  ztpTemplateMap107DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
+  ztpTemplateMap108DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
 
-  function ztpTemplateMap107DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
+  function ztpTemplateMap108DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
     var tm = $window.tplMap;
     var PAGE = 500;
     var ADD_STEP_PLAYBOOK = "Add Step from Action to Device or Automation Profile";
 
     $scope.config = angular.extend({}, { title: "ZTPF Template Map", openInNewTab: true }, config || {});
 
-    var VERSION = "1.0.7";       // keep in step with info.json; the lint test checks this
+    var VERSION = "1.0.8";       // keep in step with info.json; the lint test checks this
     var vm = $scope.vm = {
       state: "loading",          // loading | ready | error
       error: "",
@@ -354,11 +354,17 @@
       var els = root.querySelectorAll("[data-node-id]");
       for (var i = 0; i < els.length; i++) {
         var r = els[i].getBoundingClientRect();
-        // A box scrolled out of its column has no line: its end would float in space.
+        // A box scrolled out of its column still anchors its lines: the anchor is clamped to
+        // the visible edge of the column body. Dropping the line entirely read as a missing
+        // relationship -- a step whose action card sits below the fold lost its step->action
+        // line while every other step kept theirs.
         var body = els[i].parentNode.getBoundingClientRect();
-        if (r.top < body.top || r.bottom > body.bottom) continue;
+        var y = r.top - base.top + r.height / 2;
+        if (r.top < body.top || r.bottom > body.bottom) {
+          y = Math.max(body.top - base.top + 6, Math.min(y, body.bottom - base.top - 6));
+        }
         pos[els[i].getAttribute("data-node-id")] = {
-          l: r.left - base.left, r: r.right - base.left, y: r.top - base.top + r.height / 2,
+          l: r.left - base.left, r: r.right - base.left, y: y,
           col: els[i].getAttribute("data-kind"),
         };
       }
@@ -680,19 +686,13 @@
         .sort(function (a, b) { return a.kind === b.kind ? a.name.localeCompare(b.name) : tm.KINDS.indexOf(a.kind) - tm.KINDS.indexOf(b.kind); });
     };
     vm.kindLabel = function (k) { return tm.KIND_LABEL[k]; };
-    // Clicking a step narrows the board to THAT STEP: its profile, its action and the action's
-    // templates and sources. A step's chain is a subset of its profile's, so the cards' additive
-    // toggle would make a step click a visual no-op while the profile is focused -- so a plain
-    // step click REPLACES the focus (clicking the focused step again shows everything).
-    // Ctrl/Cmd+click stages exactly like the other boxes: cardClick handles the modifier.
-    vm.stepClick = function (n, $event) {
-      if (!n || !n.id) return;
-      if ($event && ($event.ctrlKey || $event.metaKey)) { vm.cardClick(n.id, $event); return; }
-      var fi = vm.focus.indexOf(n.id);
-      if (fi >= 0) vm.focus.splice(fi, 1); else vm.focus = [n.id];
-      vm.staged = []; vm.ctrlHold = false;
-      refresh();
-    };
+    // Clicking a step toggles the step in the focus set exactly like the other boxes (cardClick):
+    // with nothing else focused the board narrows to that step alone (its profile, its action and
+    // the action's templates and sources); with other selections active the step JOINS them, and
+    // clicking the focused step again removes only the step -- the other selections survive.
+    // (A step's chain is a subset of its profile's, so alongside a focused profile the click's
+    // visible effect is the step's own highlight.)
+    vm.stepClick = function (n, $event) { if (n && n.id) vm.cardClick(n.id, $event); };
     vm.openRecord = function (node) {
       var uuid = node.id.split("/").pop();
       var mod = tm.MODULES[node.kind];
