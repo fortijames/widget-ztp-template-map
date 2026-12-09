@@ -9,7 +9,7 @@ require("../widget/view.controller.js");
 
 const ngModule = window.angular.mock.module;
 const ngInject = window.angular.mock.inject;
-const CTRL = "ztpTemplateMap106DevCtrl";
+const CTRL = "ztpTemplateMap107DevCtrl";
 const A = (u) => "/api/3/ztpf_automation_actions/" + u;
 const S = (u) => "/api/3/ztpf_metadata_sources/" + u;
 const T = (u) => "/api/3/ztpf_templates/" + u;
@@ -713,7 +713,7 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "action", "template", "source"]);
   });
 
-  test("clicking a step card focuses the step itself; steps only appear via the Steps button", () => {
+  test("clicking a step card narrows the board to that step alone; steps only appear via the Steps button", () => {
     const { vm } = boot();
     vm.toggleSteps(P("p1"));                           // steps render only when the button pins them
     const step = vm.columns.find((c) => c.kind === "steps").items[0];
@@ -721,9 +721,9 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "steps", "action", "template", "source"]);
     vm.toggleSteps(P("p1"));                           // open it again
     vm.stepClick(step, {});
-    expect(vm.focus).toEqual([P("p1"), step.id]);
-    vm.stepClick(step, {});                            // clicking it again deselects it
-    expect(vm.focus).toEqual([P("p1")]);
+    expect(vm.focus).toEqual([step.id]);               // the step REPLACES the focus: its chain is a subset of the profile's
+    vm.stepClick(step, {});                            // clicking it again shows everything
+    expect(vm.focus).toEqual([]);
   });
 
   test("a step click stages the step under Ctrl", () => {

@@ -4,7 +4,7 @@
    Copyright end */
 "use strict";
 // VIEW controller. The harness/SOAR resolves the name as `<name><numericVersion>DevCtrl`
-// -- ztpTemplateMap106DevCtrl for v1.0.6. `widget bump` rewrites the suffix; never hand-edit it.
+// -- ztpTemplateMap107DevCtrl for v1.0.7. `widget bump` rewrites the suffix; never hand-edit it.
 //
 // All the rules (nodes, edges, usage, focus, what a drop means) live in the pure
 // module widgetAssets/js/tplMap.js (window.tplMap). This controller loads the
@@ -14,7 +14,7 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("ztpTemplateMap106DevCtrl", ztpTemplateMap106DevCtrl)
+    .controller("ztpTemplateMap107DevCtrl", ztpTemplateMap107DevCtrl)
     // One directive carries the drag and drop plumbing for a box, because
     // AngularJS has no ng-dragstart/ng-drop. It only forwards to the controller.
     .directive("ztpTmDnd", function () {
@@ -86,16 +86,16 @@
       };
     });
 
-  ztpTemplateMap106DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
+  ztpTemplateMap107DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
 
-  function ztpTemplateMap106DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
+  function ztpTemplateMap107DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
     var tm = $window.tplMap;
     var PAGE = 500;
     var ADD_STEP_PLAYBOOK = "Add Step from Action to Device or Automation Profile";
 
     $scope.config = angular.extend({}, { title: "ZTPF Template Map", openInNewTab: true }, config || {});
 
-    var VERSION = "1.0.6";       // keep in step with info.json; the lint test checks this
+    var VERSION = "1.0.7";       // keep in step with info.json; the lint test checks this
     var vm = $scope.vm = {
       state: "loading",          // loading | ready | error
       error: "",
@@ -323,9 +323,16 @@
         else vm.columns.splice(pIdx + 1, 0, stepsCol);
       }
       vm.toggleSteps = function (id) {
-        vm.stepsFor = vm.stepsFor === id ? null : id;
-        // de-select any focused steps: lines go back to profile -> action
-        vm.focus = vm.focus.filter(function (r) { return !vm.model || !vm.model.nodes[r] || vm.model.nodes[r].kind !== "step"; });
+        var next = vm.stepsFor === id ? null : id;
+        vm.stepsFor = next;
+        // Steps only exist on screen while their column is pinned open: drop focused steps that
+        // are no longer shown (closing the column, or opening a different profile's). Opening
+        // the same profile's steps again keeps a focused step.
+        vm.focus = vm.focus.filter(function (r) {
+          var n = vm.model && vm.model.nodes[r];
+          if (!n || n.kind !== "step") return true;
+          return next !== null && n.profileId === next;
+        });
         refresh();
       };
       // Once now, once after layout settles: the first paint of a cold page can land
@@ -673,8 +680,19 @@
         .sort(function (a, b) { return a.kind === b.kind ? a.name.localeCompare(b.name) : tm.KINDS.indexOf(a.kind) - tm.KINDS.indexOf(b.kind); });
     };
     vm.kindLabel = function (k) { return tm.KIND_LABEL[k]; };
-    // Clicking a step focuses the step itself; plain and Ctrl/Cmd clicks both work via cardClick.
-    vm.stepClick = function (n, $event) { if (n && n.id) vm.cardClick(n.id, $event); };
+    // Clicking a step narrows the board to THAT STEP: its profile, its action and the action's
+    // templates and sources. A step's chain is a subset of its profile's, so the cards' additive
+    // toggle would make a step click a visual no-op while the profile is focused -- so a plain
+    // step click REPLACES the focus (clicking the focused step again shows everything).
+    // Ctrl/Cmd+click stages exactly like the other boxes: cardClick handles the modifier.
+    vm.stepClick = function (n, $event) {
+      if (!n || !n.id) return;
+      if ($event && ($event.ctrlKey || $event.metaKey)) { vm.cardClick(n.id, $event); return; }
+      var fi = vm.focus.indexOf(n.id);
+      if (fi >= 0) vm.focus.splice(fi, 1); else vm.focus = [n.id];
+      vm.staged = []; vm.ctrlHold = false;
+      refresh();
+    };
     vm.openRecord = function (node) {
       var uuid = node.id.split("/").pop();
       var mod = tm.MODULES[node.kind];

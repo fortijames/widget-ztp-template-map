@@ -1,5 +1,5 @@
 <!-- VIEW template. No data-ng-controller on the root: the harness/SOAR wraps the widget. -->
-<script src="ztpTemplateMap-1.0.6/widgetAssets/js/tplMap.js"></script>
+<script src="ztpTemplateMap-1.0.7/widgetAssets/js/tplMap.js"></script>
 <style>
 .tpm{--tpm-bg:#14181f;--tpm-card:#1d232d;--tpm-line:#6a7d99;--tpm-text:#e6eaf0;--tpm-mute:#8b97a8;--tpm-focus:#4aa3ff;
   --tpm-source:#35c4a6;--tpm-template:#b78cff;--tpm-action:#ffb454;--tpm-profile:#5fa8ff;
@@ -140,6 +140,7 @@
 .tpm-stepsbtn.on{opacity:1;border-color:var(--tpm-focus);background:#223045}
 .tpm-box:hover .tpm-stepsbtn,.tpm-box.focus .tpm-stepsbtn{opacity:1}
 .tpm-box:hover .tpm-focusbtn,.tpm-box.sel .tpm-focusbtn,.tpm-box.focus .tpm-focusbtn,.tpm-focusbtn:focus{opacity:1}
+.tpm-stepbox:hover .tpm-focusbtn,.tpm-stepbox.focus .tpm-focusbtn{opacity:1}
 .tpm-focusbtn:hover{background:#34507a;border-color:var(--tpm-focus)}
 .tpm-focusbtn:active{background:#2a4266}
 .tpm-modal{position:absolute;inset:0;z-index:20;background:rgba(8,10,14,.62);display:flex;align-items:flex-start;justify-content:center;padding-top:90px;border-radius:6px}
@@ -238,7 +239,7 @@
         <div class="tpm-colbody" data-testid="tpm-colbody-{{ col.kind }}">
         <div class="tpm-stepbox" data-ng-if="col.kind === 'steps' && n.kind === 'step'" data-ng-repeat="n in col.items track by n.id"
              data-node-id="{{ n.id }}" data-kind="step" data-testid="tpm-step"
-             data-ng-class="[vm.focus.indexOf(n.profileId) >= 0 ? 'focus' : '', vm.staged.indexOf(n.profileId) >= 0 ? 'staged' : '']"
+             data-ng-class="[vm.focus.indexOf(n.id) >= 0 ? 'focus' : '', vm.staged.indexOf(n.id) >= 0 ? 'staged' : '']"
              data-ng-click="vm.stepClick(n, $event)" data-ng-mouseenter="vm.setHover(n.profileId)" data-ng-mouseleave="vm.setHover(null)"
              title="{{ n.name }}">
           <button type="button" class="tpm-focusbtn" title="Show this step's arguments" aria-label="Step details" data-ng-click="vm.select(n.id, $event); $event.stopPropagation()" data-testid="tpm-details-btn"><svg class="tpm-ic" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v3.6M8 5v.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
@@ -336,7 +337,7 @@
             <button type="button" class="tpm-x" data-ng-click="vm.closeDetail()" aria-label="Close" data-testid="tpm-detail-close">&times;</button>
           </div>
         </div>
-        <div class="tpm-kv" data-ng-if="vm.selectedNode().kind !== 'profile'" data-testid="tpm-usage">
+        <div class="tpm-kv" data-ng-if="vm.selectedNode().kind !== 'profile' && vm.selectedNode().kind !== 'step'" data-testid="tpm-usage">
           <b>Usage</b>
           <span data-ng-if="vm.isLoading('action') || vm.isLoading('usage')">Counting...</span>
           Used by {{ vm.selectedNode().uses.count }} device step{{ vm.selectedNode().uses.count === 1 ? '' : 's' }}<br />
