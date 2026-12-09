@@ -9,7 +9,7 @@ require("../widget/view.controller.js");
 
 const ngModule = window.angular.mock.module;
 const ngInject = window.angular.mock.inject;
-const CTRL = "ztpTemplateMap104DevCtrl";
+const CTRL = "ztpTemplateMap105DevCtrl";
 const A = (u) => "/api/3/ztpf_automation_actions/" + u;
 const S = (u) => "/api/3/ztpf_metadata_sources/" + u;
 const T = (u) => "/api/3/ztpf_templates/" + u;
@@ -92,7 +92,7 @@ describe("ztpTemplateMap view controller", () => {
     vm.cardClick(A("a1"));
     expect(vm.focus).toEqual([A("a1")]);
     expect(vm.selected).toBeFalsy();                             // details only from the Details button
-    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Step"], ["Act"], [], ["Src"]]);
+    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], [], ["Src"]]);
     vm.cardClick(A("a1"));
     expect(vm.focus).toEqual([]);
     expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
@@ -117,7 +117,7 @@ describe("ztpTemplateMap view controller", () => {
     vm.cardClick(A("a1"), { ctrlKey: true });
     vm.cardClick(T("t1"), { ctrlKey: true });
     vm.applyStaged();
-    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Step"], ["Act"], ["Tpl"], ["Src", "Src2"]]);
+    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], ["Tpl"], ["Src", "Src2"]]);
   });
 
   test("Ctrl+click toggles a staged box off again; release applies what is left", () => {
@@ -165,7 +165,7 @@ describe("ztpTemplateMap view controller", () => {
   test("focus narrows the board to the record and its neighbours; clearing restores it", () => {
     const { vm, $scope } = boot();
     vm.focusOn(A("a1"));
-    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Step"], ["Act"], [], ["Src"]]);
+    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], [], ["Src"]]);
     vm.clearFocus();
     expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
     $scope.$destroy();
@@ -713,12 +713,13 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "action", "template", "source"]);
   });
 
-  test("clicking a step card focuses the step itself", () => {
+  test("clicking a step card focuses the step itself; steps only appear via the Steps button", () => {
     const { vm } = boot();
-    vm.cardClick(P("p1"));                            // focus the profile: its steps show
+    vm.toggleSteps(P("p1"));                           // steps render only when the button pins them
     const step = vm.columns.find((c) => c.kind === "steps").items[0];
-    expect(step.sequence).toBe(1);
-    expect(step.name).toBe("Step");
+    vm.cardClick(P("p1"));                             // focusing the profile does NOT add a Steps column...
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "steps", "action", "template", "source"]);
+    vm.toggleSteps(P("p1"));                           // open it again
     vm.stepClick(step, {});
     expect(vm.focus).toEqual([P("p1"), step.id]);
     vm.stepClick(step, {});                            // clicking it again deselects it
@@ -780,21 +781,19 @@ describe("ztpTemplateMap view controller", () => {
   });
 
 
-  test("clicking a profile shows its steps without touching the Steps toggle, and profile->steps->action all stay visible", () => {
+  test("clicking a profile never shows steps unless the Steps button is pushed", () => {
     const { vm } = boot();
     vm.cardClick(P("p1"));
     const kinds = vm.columns.map((c) => c.kind);
-    expect(kinds).toContain("steps");
-    expect(vm.stepsFor).toBe(null);                  // the button was not used
-    const steps = vm.columns.find((c) => c.kind === "steps").items;
-    expect(steps.map((n) => n.name)).toEqual(["Step"]);
+    expect(kinds).not.toContain("steps");
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 0, 1]);
   });
 
-  test("clicking an action shows profile -> step using that action -> action", () => {
+  test("clicking an action shows the chain but no steps until the Steps button is pushed; then only that profile's steps show", () => {
     const { vm } = boot();
     vm.cardClick(A("a1"));
-    const kinds = vm.columns.map((c) => c.kind);
-    expect(kinds).toContain("steps");
+    expect(vm.columns.map((c) => c.kind)).not.toContain("steps");
+    vm.toggleSteps(P("p1"));                           // pin p1's steps
     const steps = vm.columns.find((c) => c.kind === "steps").items;
     expect(steps.map((n) => n.name)).toEqual(["Step"]);
     expect(vm.columns.find((c) => c.kind === "action").items.map((n) => n.name)).toEqual(["Act"]);
@@ -804,21 +803,25 @@ describe("ztpTemplateMap view controller", () => {
   test("clicking a step narrows to that step; Show all clears every selection", () => {
     const { vm } = boot();
     const STEP = "/api/3/ztpf_automation_profile_steps/ps1";
+    vm.toggleSteps(P("p1"));                           // steps only via the button
     vm.cardClick(A("a1"));
     vm.cardClick(STEP);
     expect(vm.focus).toEqual([A("a1"), STEP]);
     vm.clearFocus();                                   // the Show all button calls this
     expect(vm.focus).toEqual([]);
-    expect(vm.columns.find((c) => c.kind === "steps")).toBeUndefined();   // no steps shown
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "steps", "action", "template", "source"]);
   });
 
   test("clicking the profile Steps button de-selects focused steps", () => {
     const { vm } = boot();
     const STEP = "/api/3/ztpf_automation_profile_steps/ps1";
-    vm.cardClick(STEP);                                // focus the step; steps column shows it
+    vm.toggleSteps(P("p1"));
+    vm.cardClick(STEP);                                // focus the step
     expect(vm.focus).toEqual([STEP]);
-    vm.toggleSteps(P("p1"));                           // pinned steps open for the profile...
+    vm.toggleSteps(P("p1"));                           // close the pinned steps...
     expect(vm.focus).toEqual([]);                      // ...and focused steps are de-selected
+    expect(vm.stepsFor).toBe(null);
+    vm.toggleSteps(P("p1"));                           // open again
     expect(vm.stepsFor).toBe(P("p1"));
   });
 
@@ -830,5 +833,17 @@ describe("ztpTemplateMap view controller", () => {
     vm.openRecord(vm.model.nodes[A("a1")]);
     window.open = origOpen;
     expect(opened).toEqual([["/modules/ztpf_automation_actions/a1", "_blank"]]);
+  });
+
+  test("the focus bar counts chain records the text filter hides and Clear filter restores them", () => {
+    const { vm, $scope } = boot();
+    vm.text = "Act";                                   // only the action matches
+    $scope.$digest();
+    vm.cardClick(A("a1"));                             // focus the action; its neighbours are off-screen
+    expect(vm.hiddenByFilter).toBe(3);                 // Prof, Step, Src
+    vm.text = "";                                      // clear the filter
+    $scope.$digest();
+    expect(vm.hiddenByFilter).toBe(0);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 0, 1]);
   });
 });

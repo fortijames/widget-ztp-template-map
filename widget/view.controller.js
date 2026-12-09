@@ -4,7 +4,7 @@
    Copyright end */
 "use strict";
 // VIEW controller. The harness/SOAR resolves the name as `<name><numericVersion>DevCtrl`
-// -- ztpTemplateMap104DevCtrl for v1.0.4. `widget bump` rewrites the suffix; never hand-edit it.
+// -- ztpTemplateMap105DevCtrl for v1.0.5. `widget bump` rewrites the suffix; never hand-edit it.
 //
 // All the rules (nodes, edges, usage, focus, what a drop means) live in the pure
 // module widgetAssets/js/tplMap.js (window.tplMap). This controller loads the
@@ -14,7 +14,7 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("ztpTemplateMap104DevCtrl", ztpTemplateMap104DevCtrl)
+    .controller("ztpTemplateMap105DevCtrl", ztpTemplateMap105DevCtrl)
     // One directive carries the drag and drop plumbing for a box, because
     // AngularJS has no ng-dragstart/ng-drop. It only forwards to the controller.
     .directive("ztpTmDnd", function () {
@@ -86,16 +86,16 @@
       };
     });
 
-  ztpTemplateMap104DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
+  ztpTemplateMap105DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
 
-  function ztpTemplateMap104DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
+  function ztpTemplateMap105DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
     var tm = $window.tplMap;
     var PAGE = 500;
     var ADD_STEP_PLAYBOOK = "Add Step from Action to Device or Automation Profile";
 
     $scope.config = angular.extend({}, { title: "ZTPF Template Map", openInNewTab: true }, config || {});
 
-    var VERSION = "1.0.4";       // keep in step with info.json; the lint test checks this
+    var VERSION = "1.0.5";       // keep in step with info.json; the lint test checks this
     var vm = $scope.vm = {
       state: "loading",          // loading | ready | error
       error: "",
@@ -289,6 +289,12 @@
     function refresh() {
       if (!vm.model) return;
       vm.visible = tm.visibleIds(vm.model, { focus: vm.focus, text: vm.text, kinds: vm.kinds });
+      var hiddenByText = 0;
+      if (vm.focus.length && (vm.text || "").trim()) {
+        var wide = tm.visibleIds(vm.model, { focus: vm.focus, kinds: vm.kinds });
+        Object.keys(wide).forEach(function (id) { if (!vm.visible[id]) hiddenByText++; });
+      }
+      vm.hiddenByFilter = hiddenByText;
       vm.columns = vm.colOrder.map(function (k) {
         return {
           kind: k, label: tm.KIND_LABEL[k],
@@ -299,13 +305,10 @@
       // The Steps column is temporary: it exists only while some profile's Steps toggle is on, it shows
       // only that profile's steps, and it is pinned next to Profiles on the side facing Actions.
       // Opening another profile's steps closes it here.
-      var focused = vm.focus.length > 0;
       var stepItems = (vm.model.steps || [])
         .map(function (id) { return vm.model.nodes[id]; })
         .filter(function (n) {
-          if (!n) return false;
-          if (focused && vm.visible[n.id]) return true;                       // in a focus chain
-          return vm.stepsFor === n.profileId && vm.visible[n.profileId];      // or pinned open on its profile
+          return n && vm.stepsFor === n.profileId && vm.visible[n.profileId];   // pinned open on its profile, nothing else
         })
         .sort(function (a, b) {
           var pa = vm.model.nodes[a.profileId], pb = vm.model.nodes[b.profileId];
@@ -358,13 +361,10 @@
       // Steps rendered right now route the profile->action line through themselves.
       var stepIds = vm.model.steps || [];
       var stepsShown = {};
-      var focusedL = vm.focus.length > 0;
       stepIds.forEach(function (sid) {
         var n = vm.model.nodes[sid];
         if (!n) return;
-        var inChain = focusedL && vm.visible[sid];
-        var pinned = vm.stepsFor === n.profileId && vm.visible[n.profileId];
-        if (inChain || pinned) stepsShown[sid] = n;
+        if (vm.stepsFor === n.profileId && vm.visible[n.profileId]) stepsShown[sid] = n;
       });
       function mkLine(key, a, b) {
         var pa = pos[a], pb = pos[b];
@@ -433,8 +433,8 @@
     // Where the detail card opens: beside the board (side), next to the clicked card (anchored), or a bar along the bottom (dock).
     var PLACE_KEY = "ztpTemplateMap.placement";
     vm.placements = [
-      { id: "anchored", label: "Popover", hint: "Opens next to the card you clicked" },
-      { id: "dock", label: "Dock", hint: "A bar along the bottom, details side by side" },
+      { id: "anchored", label: "Popover", hint: "Opens the details as a small floating card right next to the card you clicked. It closes when you click elsewhere." },
+      { id: "dock", label: "Dock", hint: "Opens the details as a full-width bar along the bottom of the widget, with the record's fields laid out side by side." },
     ];
     vm.placement = (function () {
       var v = null;

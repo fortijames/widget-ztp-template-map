@@ -1,5 +1,5 @@
 <!-- VIEW template. No data-ng-controller on the root: the harness/SOAR wraps the widget. -->
-<script src="ztpTemplateMap-1.0.4/widgetAssets/js/tplMap.js"></script>
+<script src="ztpTemplateMap-1.0.5/widgetAssets/js/tplMap.js"></script>
 <style>
 .tpm{--tpm-bg:#14181f;--tpm-card:#1d232d;--tpm-line:#6a7d99;--tpm-text:#e6eaf0;--tpm-mute:#8b97a8;--tpm-focus:#4aa3ff;
   --tpm-source:#35c4a6;--tpm-template:#b78cff;--tpm-action:#ffb454;--tpm-profile:#5fa8ff;
@@ -133,7 +133,9 @@
 .tpm-rb[data-kind=source]{color:var(--tpm-source)}.tpm-rb[data-kind=template]{color:var(--tpm-template)}
 .tpm-rb[data-kind=action]{color:var(--tpm-action)}.tpm-rb[data-kind=profile]{color:var(--tpm-profile)}
 .tpm-linksbody .tpm-cap{margin:0 0 0 auto}
-.tpm-focusbtn{position:absolute;top:7px;right:8px;opacity:0;transition:opacity .1s;background:#2b3547;border:1px solid #4b5b75;color:var(--tpm-text);border-radius:3px;padding:1px 9px;cursor:pointer;font-size:11px;line-height:16px}
+.tpm-focusbtn{position:absolute;top:7px;right:8px;opacity:0;transition:opacity .1s;background:#2b3547;border:1px solid #4b5b75;color:var(--tpm-text);border-radius:3px;padding:1px 5px;cursor:pointer;font-size:11px;line-height:16px;display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:16px}
+.tpm-ic{display:block}
+.tpm-focus-hidden{color:var(--tpm-mute);font-size:12px}
 .tpm-stepsbtn{top:27px}
 .tpm-stepsbtn.on{opacity:1;border-color:var(--tpm-focus);background:#223045}
 .tpm-box:hover .tpm-stepsbtn,.tpm-box.focus .tpm-stepsbtn{opacity:1}
@@ -197,6 +199,8 @@
 
   <div class="tpm-focusbar" data-ng-if="vm.focus.length" data-testid="tpm-focusbar">
     <span>Focused on <b data-testid="tpm-focus-name">{{ vm.focusNames() }}</b> and the related records</span>
+    <span class="tpm-focus-hidden" data-ng-if="vm.hiddenByFilter" data-testid="tpm-hidden-filter">+ {{ vm.hiddenByFilter }} hidden by the filter</span>
+    <button type="button" class="tpm-btn" data-ng-if="vm.hiddenByFilter" data-ng-click="vm.text = ''" data-testid="tpm-clear-filter" title="Clear the text filter">Clear filter</button>
     <button type="button" class="tpm-btn" data-ng-click="vm.clearFocus()" data-testid="tpm-clear-focus">Show all</button>
   </div>
   <div class="tpm-notice" data-ng-if="vm.notice" data-ng-class="vm.notice.kind" data-testid="tpm-notice">{{ vm.notice.text }}</div>
@@ -237,7 +241,7 @@
              data-ng-class="[vm.focus.indexOf(n.profileId) >= 0 ? 'focus' : '', vm.staged.indexOf(n.profileId) >= 0 ? 'staged' : '']"
              data-ng-click="vm.stepClick(n, $event)" data-ng-mouseenter="vm.setHover(n.profileId)" data-ng-mouseleave="vm.setHover(null)"
              title="{{ n.name }}">
-          <button type="button" class="tpm-focusbtn" title="Show this step's arguments" data-ng-click="vm.select(n.id, $event); $event.stopPropagation()" data-testid="tpm-details-btn">Details</button>
+          <button type="button" class="tpm-focusbtn" title="Show this step's arguments" aria-label="Step details" data-ng-click="vm.select(n.id, $event); $event.stopPropagation()" data-testid="tpm-details-btn"><svg class="tpm-ic" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v3.6M8 5v.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
           <div class="tpm-stepnum">Step {{ n.sequence }}</div>
           <div class="tpm-stepname">{{ n.name }}</div>
         </div>
@@ -248,8 +252,8 @@
              data-ng-attr-draggable="{{ vm.canDrag(n.id) ? 'true' : 'false' }}" data-ztp-tm-dnd="n.id" data-ztp-tm-on-drag="vm.dragStart($id)" data-ztp-tm-on-drag-end="vm.dragEnd()"
              data-ztp-tm-can-drop="vm.canDrop($id)" data-ztp-tm-on-over="vm.overStart($id)" data-ztp-tm-on-leave="vm.overEnd($id)" data-ztp-tm-on-drop="vm.drop($id)"
              title="{{ vm.cardTip(n) }}">
-          <button type="button" class="tpm-focusbtn" title="Show this record's details" data-ng-click="vm.select(n.id, $event); $event.stopPropagation()" data-testid="tpm-details-btn">Details</button>
-          <button type="button" class="tpm-focusbtn tpm-stepsbtn" data-ng-if="n.kind === 'profile'" title="Show this profile's steps" data-ng-class="{on: vm.stepsFor === n.id}" data-ng-click="vm.toggleSteps(n.id); $event.stopPropagation()" data-testid="tpm-steps-btn">Steps</button>
+          <button type="button" class="tpm-focusbtn" title="Show this record's details" aria-label="Details" data-ng-click="vm.select(n.id, $event); $event.stopPropagation()" data-testid="tpm-details-btn"><svg class="tpm-ic" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v3.6M8 5v.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+          <button type="button" class="tpm-focusbtn tpm-stepsbtn" data-ng-if="n.kind === 'profile'" title="Show this profile's steps" aria-label="Steps" data-ng-class="{on: vm.stepsFor === n.id}" data-ng-click="vm.toggleSteps(n.id); $event.stopPropagation()" data-testid="tpm-steps-btn"><svg class="tpm-ic" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4.5 4h7M4.5 8h7M4.5 12h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
           <div class="tpm-name"><span class="tpm-glyph" data-kind="{{ n.kind }}">{{ vm.glyph(n.kind) }}</span><span class="tpm-nm">{{ n.name }}</span></div>
           <div class="tpm-sub tpm-one" data-ng-if="n.subtitle">{{ n.subtitle }}</div>
           <div class="tpm-body" data-ng-switch="vm.layout" data-testid="tpm-card-stats">
