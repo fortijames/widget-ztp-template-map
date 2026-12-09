@@ -9,7 +9,7 @@ require("../widget/view.controller.js");
 
 const ngModule = window.angular.mock.module;
 const ngInject = window.angular.mock.inject;
-const CTRL = "ztpTemplateMap108DevCtrl";
+const CTRL = "ztpTemplateMap109DevCtrl";
 const A = (u) => "/api/3/ztpf_automation_actions/" + u;
 const S = (u) => "/api/3/ztpf_metadata_sources/" + u;
 const T = (u) => "/api/3/ztpf_templates/" + u;
@@ -800,7 +800,7 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof"]);
   });
 
-  test("clicking a step narrows to that step; Show all clears every selection", () => {
+  test("clicking a step narrows to that step; Show all clears every selection and collapses the steps", () => {
     const { vm } = boot();
     const STEP = "/api/3/ztpf_automation_profile_steps/ps1";
     vm.toggleSteps(P("p1"));                           // steps only via the button
@@ -809,7 +809,32 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.focus).toEqual([A("a1"), STEP]);
     vm.clearFocus();                                   // the Show all button calls this
     expect(vm.focus).toEqual([]);
-    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "steps", "action", "template", "source"]);
+    expect(vm.stepsFor).toBe(null);                    // Show all also collapses an open Steps column
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "action", "template", "source"]);
+  });
+
+  test("clicking an action after a profile narrows to the two clicked records, not the action's other users", () => {
+    const { vm } = boot();
+    vm.cardClick(P("p1"));                             // the profile: its chain
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof"]);
+    expect(vm.columns.find((c) => c.kind === "action").items.map((n) => n.name)).toEqual(["Act"]);
+    vm.cardClick(A("a1"));                             // drill into the action: only what the two share
+    expect(vm.focus).toEqual([P("p1"), A("a1")]);
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof"]);
+    expect(vm.columns.find((c) => c.kind === "action").items.map((n) => n.name)).toEqual(["Act"]);
+    vm.cardClick(A("a1"));                             // clicking the last click again steps back to the profile
+    expect(vm.focus).toEqual([P("p1")]);
+  });
+
+  test("with a profile and action on the path, the open Steps column shows only the step linking them", () => {
+    const { vm } = boot();
+    vm.cardClick(P("p1"));
+    vm.cardClick(A("a1"));
+    vm.toggleSteps(P("p1"));
+    const steps = vm.columns.find((c) => c.kind === "steps").items;
+    expect(steps.map((n) => n.id)).toEqual(["/api/3/ztpf_automation_profile_steps/ps1"]);
+    vm.clearFocus();                                   // Show all collapses the column as well
+    expect(vm.columns.map((c) => c.kind)).not.toContain("steps");
   });
 
   test("clicking the profile Steps button de-selects focused steps", () => {

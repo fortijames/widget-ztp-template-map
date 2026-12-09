@@ -4,7 +4,7 @@
    Copyright end */
 "use strict";
 // VIEW controller. The harness/SOAR resolves the name as `<name><numericVersion>DevCtrl`
-// -- ztpTemplateMap108DevCtrl for v1.0.8. `widget bump` rewrites the suffix; never hand-edit it.
+// -- ztpTemplateMap109DevCtrl for v1.0.9. `widget bump` rewrites the suffix; never hand-edit it.
 //
 // All the rules (nodes, edges, usage, focus, what a drop means) live in the pure
 // module widgetAssets/js/tplMap.js (window.tplMap). This controller loads the
@@ -14,7 +14,7 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("ztpTemplateMap108DevCtrl", ztpTemplateMap108DevCtrl)
+    .controller("ztpTemplateMap109DevCtrl", ztpTemplateMap109DevCtrl)
     // One directive carries the drag and drop plumbing for a box, because
     // AngularJS has no ng-dragstart/ng-drop. It only forwards to the controller.
     .directive("ztpTmDnd", function () {
@@ -86,16 +86,16 @@
       };
     });
 
-  ztpTemplateMap108DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
+  ztpTemplateMap109DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
 
-  function ztpTemplateMap108DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
+  function ztpTemplateMap109DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
     var tm = $window.tplMap;
     var PAGE = 500;
     var ADD_STEP_PLAYBOOK = "Add Step from Action to Device or Automation Profile";
 
     $scope.config = angular.extend({}, { title: "ZTPF Template Map", openInNewTab: true }, config || {});
 
-    var VERSION = "1.0.8";       // keep in step with info.json; the lint test checks this
+    var VERSION = "1.0.9";       // keep in step with info.json; the lint test checks this
     var vm = $scope.vm = {
       state: "loading",          // loading | ready | error
       error: "",
@@ -105,7 +105,8 @@
       kinds: { source: true, template: true, action: true, profile: true },
       kindList: [],              // the kind pills, in column order (set below once the order is known)
       model: null,
-      focus: [],                   // record id(s) the board is narrowed to (roots; board shows the union of their chains)
+      focus: [],                   // the click path: record ids in the order clicked; the board narrows to what they share
+      focusUnion: false,           // a Ctrl/Cmd-staged selection is showing as a UNION; the next plain click starts a new path
       staged: [],                  // boxes toggled with Ctrl/Cmd+click while the key is held; applied to focus on keyup
       ctrlHold: false,             // a Ctrl/Cmd-click gesture is in progress (staged is live)
       stepsFor: null,              // profileId whose steps are shown in the pinned Steps column (null: no steps shown)
@@ -288,10 +289,10 @@
     // ---- view state -----------------------------------------------------------
     function refresh() {
       if (!vm.model) return;
-      vm.visible = tm.visibleIds(vm.model, { focus: vm.focus, text: vm.text, kinds: vm.kinds });
+      vm.visible = tm.visibleIds(vm.model, { focus: vm.focus, text: vm.text, kinds: vm.kinds, intersect: !vm.focusUnion });
       var hiddenByText = 0;
       if (vm.focus.length && (vm.text || "").trim()) {
-        var wide = tm.visibleIds(vm.model, { focus: vm.focus, kinds: vm.kinds });
+        var wide = tm.visibleIds(vm.model, { focus: vm.focus, kinds: vm.kinds, intersect: !vm.focusUnion });
         Object.keys(wide).forEach(function (id) { if (!vm.visible[id]) hiddenByText++; });
       }
       vm.hiddenByFilter = hiddenByText;
@@ -308,7 +309,7 @@
       var stepItems = (vm.model.steps || [])
         .map(function (id) { return vm.model.nodes[id]; })
         .filter(function (n) {
-          return n && vm.stepsFor === n.profileId && vm.visible[n.profileId];   // pinned open on its profile, nothing else
+          return n && vm.stepsFor === n.profileId && vm.visible[n.profileId] && vm.visible[n.id];   // pinned on its profile, and only the steps inside the current narrowing
         })
         .sort(function (a, b) {
           var pa = vm.model.nodes[a.profileId], pb = vm.model.nodes[b.profileId];
@@ -376,7 +377,7 @@
       // the chain's own links (action-template, template-source, step-action) at .32 opacity,
       // which read as "missing relationships" on the board. With no focus, only the hovered /
       // selected record's own lines light up.
-      var chain = vm.focus.length ? tm.focusSet(vm.model, vm.focus) : null;
+      var chain = vm.focus.length ? tm.focusSet(vm.model, vm.focus, vm.focusUnion ? undefined : "intersect") : null;
       function isHot(a, b) {
         if (chain) return !!(chain[a] && chain[b]);
         return hasEmphasis && (emphasis[a] || emphasis[b]);
@@ -635,12 +636,15 @@
     vm.isLong = function (v) { return typeof v === "string" && (v.split("\n").length > 8 || v.length > 600); };
     vm.toggle = function (id, key) { vm.expanded[id + "|" + key] = !vm.expanded[id + "|" + key]; };
     vm.isExpanded = function (id, key) { return !!vm.expanded[id + "|" + key]; };
-    // Focus narrows the board to a record's chain (or the union of several records' chains).
-    // Plain click: focus that card alone; clicking the already-focused card again shows everything.
-    // Ctrl/Cmd+click: stage the card in a pending selection while the key is held; NOTHING moves until the
-    // key comes up, and then the focus is the union of the staged cards' chains. Ctrl+click toggles a card
-    // off the staged selection. It does not open the detail card: that is the card's Details button (vm.select).
-    vm.focusOn = function (ids) { vm.focus = asArray(ids); refresh(); };
+    // Focus is a click PATH, not a growing pile: each plain click narrows the board to what the
+    // clicked record shares with the path so far (the intersection of chains), so drilling from a
+    // profile into one of its actions shows the two of them -- never the action's other profiles.
+    // Plain click on a card already on the path steps BACK to before that click (the last click:
+    // one level up; nothing left: the full board, and an open Steps column collapses with it).
+    // Ctrl/Cmd+click still stages a union selection while the key is held; applying it shows every
+    // staged chain at once, and the next plain click starts a fresh path from the clicked card.
+    // A staged click never opens the detail card: that is the card's Details button (vm.select).
+    vm.focusOn = function (ids) { vm.focus = asArray(ids); vm.focusUnion = false; refresh(); };
     function asArray(ids) { return (Array.isArray(ids) ? ids : [ids]).filter(function (v, i, a) { return v && a.indexOf(v) === i; }); }
     vm.cardClick = function (id, $event) {
       var mod = $event && ($event.ctrlKey || $event.metaKey);
@@ -652,17 +656,31 @@
       }
       vm.staged = []; vm.ctrlHold = false;
       var fi = vm.focus.indexOf(id);
-      if (fi >= 0) vm.focus.splice(fi, 1); else vm.focus.push(id);
+      if (fi >= 0) {
+        if (vm.focusUnion) vm.focus.splice(fi, 1);   // union: remove just this record, the rest stay
+        else vm.focus = vm.focus.slice(0, fi);       // path: step back to before that click
+        if (!vm.focus.length) {
+          vm.focusUnion = false;
+          vm.stepsFor = null;                        // the full board again: collapse the Steps column too
+        }
+      } else {
+        vm.focus.push(id);                           // path: drill in -- or, in a staged union, another record joins
+      }
       refresh();
     };
     // Releasing Ctrl/Cmd applies the staged selection as the focus (union of chains).
     vm.applyStaged = function () {
       if (!vm.ctrlHold) return;
       vm.focus = asArray(vm.staged);
+      vm.focusUnion = true;
       vm.ctrlHold = false;
       refresh();
     };
-    vm.clearFocus = function () { vm.focus = []; vm.staged = []; vm.ctrlHold = false; refresh(); };
+    vm.clearFocus = function () {
+      vm.focus = []; vm.staged = []; vm.ctrlHold = false; vm.focusUnion = false;
+      vm.stepsFor = null;                           // Show all also collapses an open Steps column
+      refresh();
+    };
     vm.reload = function () { vm.notice = null; load(); };
     vm.focusNames = function () {
       if (!vm.model || !vm.focus.length) return "";

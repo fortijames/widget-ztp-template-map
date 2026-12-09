@@ -426,27 +426,48 @@
   // other templates that happen to share one of those data sources. Several records focus to the
   // UNION of their chains. Accepts a single id or an array of ids.
   var RANK = { source: 0, template: 1, action: 2, step: 2.5, profile: 3 };
-  function focusSet(model, id) {
-    var roots = asList(id).filter(function (v) { return v && model.nodes[v]; });
-    if (!roots.length) return null;
+  // One root's chain: downstream (toward data sources) and upstream (toward profiles), each walk
+  // to strictly changing rank in its own direction, so it never fans out through siblings.
+  function chainOf(model, rootId) {
     var set = {};
-    roots.forEach(function (rootId) {
-      set[rootId] = true;
-      [-1, 1].forEach(function (dir) {
-        var seen = {}, stack = [rootId];
-        seen[rootId] = true;
-        while (stack.length) {
-          var x = stack.pop();
-          model.adj[x].forEach(function (o) {
-            if (seen[o]) return;
-            var step = RANK[model.nodes[o].kind] - RANK[model.nodes[x].kind];
-            if (step * dir <= 0) return;           // wrong direction (or same rank): stop here
-            seen[o] = true; set[o] = true; stack.push(o);
-          });
-        }
-      });
+    set[rootId] = true;
+    [-1, 1].forEach(function (dir) {
+      var seen = {}, stack = [rootId];
+      seen[rootId] = true;
+      while (stack.length) {
+        var x = stack.pop();
+        model.adj[x].forEach(function (o) {
+          if (seen[o]) return;
+          var step = RANK[model.nodes[o].kind] - RANK[model.nodes[x].kind];
+          if (step * dir <= 0) return;           // wrong direction (or same rank): stop here
+          seen[o] = true; set[o] = true; stack.push(o);
+        });
+      }
     });
     return set;
+  }
+  // mode "intersect": the INTERSECTION of every root's chain -- what the clicked records share.
+  // That is the drill-in a click path needs: focusing a profile and then one of its actions
+  // narrows to the two of them (and the chain between), never out to the action's other profiles.
+  // Default (and single-root) stays the UNION of the chains.
+  function focusSet(model, id, mode) {
+    var roots = asList(id).filter(function (v) { return v && model.nodes[v]; });
+    if (!roots.length) return null;
+    if (roots.length === 1 || mode !== "intersect") {
+      var set = {};
+      roots.forEach(function (rootId) {
+        var c = chainOf(model, rootId);
+        Object.keys(c).forEach(function (k) { set[k] = true; });
+      });
+      return set;
+    }
+    var sets = roots.map(function (r) { return chainOf(model, r); });
+    var out = {};
+    Object.keys(sets[0]).forEach(function (k) {
+      for (var i = 1; i < sets.length; i++) if (!sets[i][k]) return;
+      out[k] = true;
+    });
+    return out;
   }
 
   // Which boxes show. focus (id | array of ids | null), text filter, and which kinds are on.
@@ -454,7 +475,7 @@
     opts = opts || {};
     var q = (opts.text || "").trim().toLowerCase();
     var focusRoots = asList(opts.focus).filter(Boolean);
-    var focus = focusSet(model, focusRoots);
+    var focus = focusSet(model, focusRoots, opts.intersect ? "intersect" : undefined);
     var kinds = opts.kinds || {};
     var out = {};
     Object.keys(model.nodes).forEach(function (id) {
