@@ -9,7 +9,7 @@ require("../widget/view.controller.js");
 
 const ngModule = window.angular.mock.module;
 const ngInject = window.angular.mock.inject;
-const CTRL = "ztpTemplateMap103DevCtrl";
+const CTRL = "ztpTemplateMap104DevCtrl";
 const A = (u) => "/api/3/ztpf_automation_actions/" + u;
 const S = (u) => "/api/3/ztpf_metadata_sources/" + u;
 const T = (u) => "/api/3/ztpf_templates/" + u;
@@ -92,7 +92,7 @@ describe("ztpTemplateMap view controller", () => {
     vm.cardClick(A("a1"));
     expect(vm.focus).toEqual([A("a1")]);
     expect(vm.selected).toBeFalsy();                             // details only from the Details button
-    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], [], ["Src"]]);
+    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Step"], ["Act"], [], ["Src"]]);
     vm.cardClick(A("a1"));
     expect(vm.focus).toEqual([]);
     expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
@@ -117,7 +117,7 @@ describe("ztpTemplateMap view controller", () => {
     vm.cardClick(A("a1"), { ctrlKey: true });
     vm.cardClick(T("t1"), { ctrlKey: true });
     vm.applyStaged();
-    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], ["Tpl"], ["Src", "Src2"]]);
+    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Step"], ["Act"], ["Tpl"], ["Src", "Src2"]]);
   });
 
   test("Ctrl+click toggles a staged box off again; release applies what is left", () => {
@@ -130,7 +130,7 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.focus).toEqual([T("t1")]);
   });
 
-  test("Ctrl/Cmd stage on top of an existing single focus; plain click replaces the multi-selection", () => {
+  test("each click adds a focus; clicking a selected box again deselects it", () => {
     const { vm } = boot();
     vm.cardClick(T("t1"));                            // plain: focus the template
     expect(vm.focus).toEqual([T("t1")]);
@@ -138,8 +138,10 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.staged).toEqual([T("t1"), A("a1")]);
     vm.applyStaged();
     expect(vm.focus).toEqual([T("t1"), A("a1")]);
-    vm.cardClick(A("a1"));                            // plain click: just this box
-    expect(vm.focus).toEqual([A("a1")]);
+    vm.cardClick(A("a1"));                            // already selected: deselect
+    expect(vm.focus).toEqual([T("t1")]);
+    vm.cardClick(A("a1"));                            // and re-add
+    expect(vm.focus).toEqual([T("t1"), A("a1")]);
   });
 
   test("Show all clears a multi-selection", () => {
@@ -163,7 +165,7 @@ describe("ztpTemplateMap view controller", () => {
   test("focus narrows the board to the record and its neighbours; clearing restores it", () => {
     const { vm, $scope } = boot();
     vm.focusOn(A("a1"));
-    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], [], ["Src"]]);
+    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Step"], ["Act"], [], ["Src"]]);
     vm.clearFocus();
     expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
     $scope.$destroy();
@@ -711,24 +713,26 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "action", "template", "source"]);
   });
 
-  test("a step box shows Step # and the name; clicking it focuses the profile", () => {
+  test("clicking a step card focuses the step itself", () => {
     const { vm } = boot();
-    vm.toggleSteps(P("p1"));
+    vm.cardClick(P("p1"));                            // focus the profile: its steps show
     const step = vm.columns.find((c) => c.kind === "steps").items[0];
     expect(step.sequence).toBe(1);
     expect(step.name).toBe("Step");
     vm.stepClick(step, {});
+    expect(vm.focus).toEqual([P("p1"), step.id]);
+    vm.stepClick(step, {});                            // clicking it again deselects it
     expect(vm.focus).toEqual([P("p1")]);
   });
 
-  test("a step click stages its profile under Ctrl like a plain profile click", () => {
+  test("a step click stages the step under Ctrl", () => {
     const { vm } = boot();
     const step = vm.model.nodes["/api/3/ztpf_automation_profile_steps/ps1"];
     vm.stepClick(step, { ctrlKey: true });
     expect(vm.focus).toEqual([]);                    // staged, not applied
-    expect(vm.staged).toEqual([P("p1")]);
+    expect(vm.staged).toEqual([step.id]);
     vm.applyStaged();
-    expect(vm.focus).toEqual([P("p1")]);
+    expect(vm.focus).toEqual([step.id]);
   });
 
   test("opening a step reads the record and shows its arguments", () => {
@@ -775,26 +779,56 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.dropState(step.id)).toBe("refuse");
   });
 
-  test("Ctrl/Cmd stage on top of an existing single focus; plain click replaces the multi-selection", () => {
+
+  test("clicking a profile shows its steps without touching the Steps toggle, and profile->steps->action all stay visible", () => {
     const { vm } = boot();
-    vm.cardClick(T("t1"));                            // plain: focus the template
-    expect(vm.focus).toEqual([T("t1")]);
-    vm.cardClick(A("a1"), { metaKey: true });         // stage on top of it
-    expect(vm.staged).toEqual([T("t1"), A("a1")]);
-    vm.applyStaged();
-    expect(vm.focus).toEqual([T("t1"), A("a1")]);
-    vm.cardClick(A("a1"));                            // plain click: just this box
-    expect(vm.focus).toEqual([A("a1")]);
+    vm.cardClick(P("p1"));
+    const kinds = vm.columns.map((c) => c.kind);
+    expect(kinds).toContain("steps");
+    expect(vm.stepsFor).toBe(null);                  // the button was not used
+    const steps = vm.columns.find((c) => c.kind === "steps").items;
+    expect(steps.map((n) => n.name)).toEqual(["Step"]);
   });
 
-  test("Show all clears a multi-selection", () => {
+  test("clicking an action shows profile -> step using that action -> action", () => {
     const { vm } = boot();
-    vm.cardClick(A("a1"), { ctrlKey: true });
-    vm.cardClick(T("t1"), { ctrlKey: true });
-    vm.applyStaged();
-    vm.clearFocus();
+    vm.cardClick(A("a1"));
+    const kinds = vm.columns.map((c) => c.kind);
+    expect(kinds).toContain("steps");
+    const steps = vm.columns.find((c) => c.kind === "steps").items;
+    expect(steps.map((n) => n.name)).toEqual(["Step"]);
+    expect(vm.columns.find((c) => c.kind === "action").items.map((n) => n.name)).toEqual(["Act"]);
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof"]);
+  });
+
+  test("clicking a step narrows to that step; Show all clears every selection", () => {
+    const { vm } = boot();
+    const STEP = "/api/3/ztpf_automation_profile_steps/ps1";
+    vm.cardClick(A("a1"));
+    vm.cardClick(STEP);
+    expect(vm.focus).toEqual([A("a1"), STEP]);
+    vm.clearFocus();                                   // the Show all button calls this
     expect(vm.focus).toEqual([]);
-    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
+    expect(vm.columns.find((c) => c.kind === "steps")).toBeUndefined();   // no steps shown
   });
 
+  test("clicking the profile Steps button de-selects focused steps", () => {
+    const { vm } = boot();
+    const STEP = "/api/3/ztpf_automation_profile_steps/ps1";
+    vm.cardClick(STEP);                                // focus the step; steps column shows it
+    expect(vm.focus).toEqual([STEP]);
+    vm.toggleSteps(P("p1"));                           // pinned steps open for the profile...
+    expect(vm.focus).toEqual([]);                      // ...and focused steps are de-selected
+    expect(vm.stepsFor).toBe(P("p1"));
+  });
+
+  test("open record falls back to the module route when the state is unknown", () => {
+    const { vm } = boot();
+    const opened = [];
+    const origOpen = window.open;
+    window.open = (href, target) => { opened.push([href, target]); return null; };
+    vm.openRecord(vm.model.nodes[A("a1")]);
+    window.open = origOpen;
+    expect(opened).toEqual([["/modules/ztpf_automation_actions/a1", "_blank"]]);
+  });
 });

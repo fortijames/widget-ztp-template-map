@@ -4,7 +4,7 @@
    Copyright end */
 "use strict";
 // VIEW controller. The harness/SOAR resolves the name as `<name><numericVersion>DevCtrl`
-// -- ztpTemplateMap103DevCtrl for v1.0.3. `widget bump` rewrites the suffix; never hand-edit it.
+// -- ztpTemplateMap104DevCtrl for v1.0.4. `widget bump` rewrites the suffix; never hand-edit it.
 //
 // All the rules (nodes, edges, usage, focus, what a drop means) live in the pure
 // module widgetAssets/js/tplMap.js (window.tplMap). This controller loads the
@@ -14,7 +14,7 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("ztpTemplateMap103DevCtrl", ztpTemplateMap103DevCtrl)
+    .controller("ztpTemplateMap104DevCtrl", ztpTemplateMap104DevCtrl)
     // One directive carries the drag and drop plumbing for a box, because
     // AngularJS has no ng-dragstart/ng-drop. It only forwards to the controller.
     .directive("ztpTmDnd", function () {
@@ -86,16 +86,16 @@
       };
     });
 
-  ztpTemplateMap103DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
+  ztpTemplateMap104DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
 
-  function ztpTemplateMap103DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
+  function ztpTemplateMap104DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
     var tm = $window.tplMap;
     var PAGE = 500;
     var ADD_STEP_PLAYBOOK = "Add Step from Action to Device or Automation Profile";
 
     $scope.config = angular.extend({}, { title: "ZTPF Template Map", openInNewTab: true }, config || {});
 
-    var VERSION = "1.0.3";       // keep in step with info.json; the lint test checks this
+    var VERSION = "1.0.4";       // keep in step with info.json; the lint test checks this
     var vm = $scope.vm = {
       state: "loading",          // loading | ready | error
       error: "",
@@ -299,18 +299,32 @@
       // The Steps column is temporary: it exists only while some profile's Steps toggle is on, it shows
       // only that profile's steps, and it is pinned next to Profiles on the side facing Actions.
       // Opening another profile's steps closes it here.
-      if (vm.stepsFor && vm.visible[vm.stepsFor]) {
-        var stepItems = (vm.model.steps || [])
-          .map(function (id) { return vm.model.nodes[id]; })
-          .filter(function (n) { return n && n.profileId === vm.stepsFor; })
-          .sort(function (a, b) { return (a.sequence || 0) - (b.sequence || 0); });
+      var focused = vm.focus.length > 0;
+      var stepItems = (vm.model.steps || [])
+        .map(function (id) { return vm.model.nodes[id]; })
+        .filter(function (n) {
+          if (!n) return false;
+          if (focused && vm.visible[n.id]) return true;                       // in a focus chain
+          return vm.stepsFor === n.profileId && vm.visible[n.profileId];      // or pinned open on its profile
+        })
+        .sort(function (a, b) {
+          var pa = vm.model.nodes[a.profileId], pb = vm.model.nodes[b.profileId];
+          var pn = ((pa && pa.name) || "").localeCompare((pb && pb.name) || "");
+          return pn !== 0 ? pn : ((a.sequence || 0) - (b.sequence || 0));
+        });
+      if (stepItems.length) {
         var stepsCol = { kind: "steps", label: "Steps", items: stepItems, pinned: true };
         var pIdx = -1, aIdx = -1;
         vm.columns.forEach(function (c, i) { if (c.kind === "profile") pIdx = i; if (c.kind === "action") aIdx = i; });
         if (pIdx >= 0 && aIdx >= 0 && aIdx < pIdx) vm.columns.splice(pIdx, 0, stepsCol);
         else vm.columns.splice(pIdx + 1, 0, stepsCol);
       }
-      vm.toggleSteps = function (id) { vm.stepsFor = vm.stepsFor === id ? null : id; refresh(); };
+      vm.toggleSteps = function (id) {
+        vm.stepsFor = vm.stepsFor === id ? null : id;
+        // de-select any focused steps: lines go back to profile -> action
+        vm.focus = vm.focus.filter(function (r) { return !vm.model || !vm.model.nodes[r] || vm.model.nodes[r].kind !== "step"; });
+        refresh();
+      };
       // Once now, once after layout settles: the first paint of a cold page can land
       // after the first draw, and a board drawn against a zero-height layout has no links.
       $timeout(drawLines, 0);
@@ -344,10 +358,13 @@
       // Steps rendered right now route the profile->action line through themselves.
       var stepIds = vm.model.steps || [];
       var stepsShown = {};
+      var focusedL = vm.focus.length > 0;
       stepIds.forEach(function (sid) {
         var n = vm.model.nodes[sid];
-        if (!n || n.profileId !== vm.stepsFor) return;
-        if (vm.visible[n.profileId] && vm.visible[sid] !== false) stepsShown[sid] = n;
+        if (!n) return;
+        var inChain = focusedL && vm.visible[sid];
+        var pinned = vm.stepsFor === n.profileId && vm.visible[n.profileId];
+        if (inChain || pinned) stepsShown[sid] = n;
       });
       function mkLine(key, a, b) {
         var pa = pos[a], pb = pos[b];
@@ -605,7 +622,8 @@
         return;                                     // no board change until the key comes up
       }
       vm.staged = []; vm.ctrlHold = false;
-      if (vm.focus.length === 1 && vm.focus[0] === id) vm.clearFocus(); else vm.focus = [id];
+      var fi = vm.focus.indexOf(id);
+      if (fi >= 0) vm.focus.splice(fi, 1); else vm.focus.push(id);
       refresh();
     };
     // Releasing Ctrl/Cmd applies the staged selection as the focus (union of chains).
@@ -639,13 +657,16 @@
         .sort(function (a, b) { return a.kind === b.kind ? a.name.localeCompare(b.name) : tm.KINDS.indexOf(a.kind) - tm.KINDS.indexOf(b.kind); });
     };
     vm.kindLabel = function (k) { return tm.KIND_LABEL[k]; };
-    // Clicking a step box behaves like clicking its profile (plain/Ctrl staging both work).
-    vm.stepClick = function (n, $event) { if (n && n.profileId) vm.cardClick(n.profileId, $event); };
+    // Clicking a step focuses the step itself; plain and Ctrl/Cmd clicks both work via cardClick.
+    vm.stepClick = function (n, $event) { if (n && n.id) vm.cardClick(n.id, $event); };
     vm.openRecord = function (node) {
       var uuid = node.id.split("/").pop();
       var mod = tm.MODULES[node.kind];
-      var href = $state && $state.href ? $state.href("main.modules.view", { module: mod, id: uuid }) : null;
-      if (href) $window.open(href, vm.config_newtab ? "_blank" : "_self");
+      if (!mod) return;
+      var href = null;
+      try { href = $state && $state.href ? $state.href("main.modulesDetail", { module: mod, id: uuid }) : null; } catch (e) { href = null; }
+      if (!href) href = "/modules/" + encodeURIComponent(mod) + "/" + encodeURIComponent(uuid);
+      $window.open(href, vm.config_newtab ? "_blank" : "_self");
     };
     vm.config_newtab = !!$scope.config.openInNewTab;
 

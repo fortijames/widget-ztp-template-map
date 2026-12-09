@@ -569,9 +569,23 @@ describe("tplMap steps", () => {
     expect(byKey.action.value).toBe("Act");
   });
 
-  test("focusing any node does not pull step nodes into the visible set by themselves", () => {
-    // steps are never chain roots and carry no edges, so a board filtered by focus hides them
-    expect(tm.visibleIds(m, { focus: P("p1") })[STEP]).toBeUndefined();
+  test("focusing a profile pulls its chain steps into the visible set", () => {
+    const v = tm.visibleIds(m, { focus: P("p1") });
+    expect(v[STEP]).toBe(true);
+    expect(v["/api/3/ztpf_automation_profile_steps/ps2"]).toBe(true);
+  });
+
+  test("focusing an action pulls in the step that uses it and its profile", () => {
+    const v = tm.visibleIds(m, { focus: A("a1") });
+    expect(v[STEP]).toBe(true);
+    expect(v[P("p1")]).toBe(true);
+  });
+
+  test("focusing the step itself keeps the step and its neighbours", () => {
+    const v = tm.visibleIds(m, { focus: STEP });
+    expect(v[STEP]).toBe(true);
+    expect(v[A("a1")]).toBe(true);
+    expect(v[P("p1")]).toBe(true);
   });
 
   test("with no filter every step is enumerated in the visible set", () => {

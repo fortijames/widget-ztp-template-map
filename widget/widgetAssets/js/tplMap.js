@@ -223,6 +223,8 @@
       });
       nodes[n.id] = n;
       steps.push(n.id);
+      link(n.id, n.actionId);
+      link(n.id, n.profileId);
     });
 
     // Usage: one aggregate row per action, {action: <uuid>, n, first, last}
@@ -423,7 +425,7 @@
   // a profile shows its actions, their templates and those templates' data sources, but not the
   // other templates that happen to share one of those data sources. Several records focus to the
   // UNION of their chains. Accepts a single id or an array of ids.
-  var RANK = { source: 0, template: 1, action: 2, profile: 3 };
+  var RANK = { source: 0, template: 1, action: 2, step: 2.5, profile: 3 };
   function focusSet(model, id) {
     var roots = asList(id).filter(function (v) { return v && model.nodes[v]; });
     if (!roots.length) return null;
