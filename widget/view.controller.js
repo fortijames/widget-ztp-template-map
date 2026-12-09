@@ -358,6 +358,16 @@
       var emphasis = {};
       [vm.hover].concat(vm.focus, [vm.selected]).forEach(function (id) { if (id) emphasis[id] = true; });
       var hasEmphasis = Object.keys(emphasis).length > 0;
+      // With a focus active, the whole CHAIN is the story (roots plus everything the chains
+      // reach): those lines are hot, the rest dim. A bare "touches a focused root" test left
+      // the chain's own links (action-template, template-source, step-action) at .32 opacity,
+      // which read as "missing relationships" on the board. With no focus, only the hovered /
+      // selected record's own lines light up.
+      var chain = vm.focus.length ? tm.focusSet(vm.model, vm.focus) : null;
+      function isHot(a, b) {
+        if (chain) return !!(chain[a] && chain[b]);
+        return hasEmphasis && (emphasis[a] || emphasis[b]);
+      }
       // Steps rendered right now route the profile->action line through themselves.
       var stepIds = vm.model.steps || [];
       var stepsShown = {};
@@ -370,13 +380,19 @@
         var pa = pos[a], pb = pos[b];
         if (!pa || !pb) return null;
         if (pa.l > pb.l) { var t = pa; pa = pb; pb = t; }
-        var hot = hasEmphasis && (emphasis[a] || emphasis[b]);
-        return { key: key, hot: !!hot, dim: hasEmphasis && !hot,
+        var hot = isHot(a, b);
+        return { key: key, hot: hot, dim: !hot && (!!chain || hasEmphasis),
                  x1: pa.r, y1: pa.y, x2: pb.l, y2: pb.y, mid: (pa.r + pb.l) / 2 };
       }
       var out = [];
       vm.model.edges.forEach(function (e) {
         var na = vm.model.nodes[e.a], nb = vm.model.nodes[e.b];
+        var sid = na && na.kind === "step" ? e.a : (nb && nb.kind === "step" ? e.b : null);
+        // A shown step's own edges (step-profile, step-action) coincide exactly with the two
+        // halves the profile-action routing draws below; drawing both put two paths on the
+        // same coordinates. When the step is not rendered these edges find no pos and draw
+        // nothing anyway, so skip them only in that case.
+        if (sid && stepsShown[sid] && pos[sid]) return;
         var pId = na && na.kind === "profile" ? e.a : (nb && nb.kind === "profile" ? e.b : null);
         var actId = na && na.kind === "action" ? e.a : (nb && nb.kind === "action" ? e.b : null);
         var routed = [];
