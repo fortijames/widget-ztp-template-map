@@ -9,7 +9,7 @@ require("../widget/view.controller.js");
 
 const ngModule = window.angular.mock.module;
 const ngInject = window.angular.mock.inject;
-const CTRL = "ztpTemplateMap101DevCtrl";
+const CTRL = "ztpTemplateMap1010DevCtrl";
 const A = (u) => "/api/3/ztpf_automation_actions/" + u;
 const S = (u) => "/api/3/ztpf_metadata_sources/" + u;
 const T = (u) => "/api/3/ztpf_templates/" + u;
@@ -29,10 +29,13 @@ function boot(opts) {
       { "@id": T("t1"), name: "Tpl", ztpfMetadataSources: [{ "@id": S("s2") }], ztpfAutomationActions: [] }]);
     list(/\/api\/query\/ztpf_automation_actions/, [
       { "@id": A("a1"), name: "Act", ztpfMetadataSources: [{ "@id": S("s1") }] }]);
-    list(/\/api\/query\/ztpf_automation_profiles\?/, [{ "@id": P("p1"), name: "Prof" }]);
+    list(/\/api\/query\/ztpf_automation_profiles\?/, [
+      { "@id": P("p1"), name: "Prof" }].concat(opts.p2 ? [{ "@id": P("p2"), name: "Prof2" }] : []));
     list(/\/api\/query\/ztpf_automation_profile_steps/, [
       { "@id": "/api/3/ztpf_automation_profile_steps/ps1", name: "Step", stepSequence: 1,
-        ztpfAutomationActions: { "@id": A("a1") }, ztpfAutomationProfiles: { "@id": P("p1") } }]);
+        ztpfAutomationActions: { "@id": A("a1") }, ztpfAutomationProfiles: { "@id": P("p1") } }]
+      .concat(opts.p2 ? [{ "@id": "/api/3/ztpf_automation_profile_steps/ps2", name: "Step2", stepSequence: 1,
+        ztpfAutomationActions: { "@id": A("a1") }, ztpfAutomationProfiles: { "@id": P("p2") } }] : []));
     const isRuns = (body) => String(body).indexOf("ztpfRunGroups.name") >= 0;
     $httpBackend.whenPOST(/\/api\/query\/ztpf_device_automation_steps/, isRuns).respond({ "hydra:member": [
       { grp: "g1", dev: "dev1", n: 1, name: "Step", st: "Complete", action: "a1", t: "2026-02-01 00:00:00" }] });
@@ -71,8 +74,8 @@ describe("ztpTemplateMap view controller", () => {
     expect(kinds()).toEqual(["profile", "action", "source", "template"]);
     vm.dropCol("template", "profile");                           // a header dropped on another takes its place
     expect(kinds()).toEqual(["template", "profile", "action", "source"]);
-    expect(vm.kindList.map((k) => k.kind)).toEqual(kinds());     // the kind pills follow the columns
-    expect(JSON.parse(window.localStorage.getItem(COLS))).toEqual(kinds());
+    expect(vm.kindList.map((k) => k.kind)).toEqual(["template", "profile", "action", "source"]);   // the kind pills are the saved kinds
+    expect(JSON.parse(window.localStorage.getItem(COLS))).toEqual(["template", "profile", "action", "source"]);
     expect(vm.colsMoved()).toBe(true);
     vm.resetCols();
     expect(kinds()).toEqual(["profile", "action", "template", "source"]);
@@ -90,12 +93,123 @@ describe("ztpTemplateMap view controller", () => {
   test("clicking a card focuses it without opening details; clicking it again shows everything", () => {
     const { vm } = boot();
     vm.cardClick(A("a1"));
-    expect(vm.focus).toBe(A("a1"));
+    expect(vm.focus).toEqual([A("a1")]);
     expect(vm.selected).toBeFalsy();                             // details only from the Details button
     expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], [], ["Src"]]);
     vm.cardClick(A("a1"));
-    expect(vm.focus).toBe(null);
+    expect(vm.focus).toEqual([]);
     expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
+  });
+
+  test("Ctrl+click stages boxes; the board does not move until the modifier is released", () => {
+    const { vm } = boot();
+    vm.cardClick(A("a1"), { ctrlKey: true });
+    expect(vm.focus).toEqual([]);                    // nothing applied yet
+    expect(vm.staged).toEqual([A("a1")]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);   // board unchanged
+    vm.cardClick(T("t1"), { ctrlKey: true });
+    expect(vm.staged).toEqual([A("a1"), T("t1")]);
+    expect(vm.focus).toEqual([]);
+    window.document.dispatchEvent(new window.KeyboardEvent("keyup", { key: "Control" }));
+    expect(vm.focus).toEqual([A("a1"), T("t1")]);
+    expect(vm.ctrlHold).toBe(false);
+  });
+
+  test("a staged multi-focus narrows the board to the union of the chains", () => {
+    const { vm } = boot();
+    vm.cardClick(A("a1"), { ctrlKey: true });
+    vm.cardClick(T("t1"), { ctrlKey: true });
+    vm.applyStaged();
+    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], ["Tpl"], ["Src", "Src2"]]);
+  });
+
+  test("Ctrl+click toggles a staged box off again; release applies what is left", () => {
+    const { vm } = boot();
+    vm.cardClick(A("a1"), { ctrlKey: true });
+    vm.cardClick(T("t1"), { ctrlKey: true });
+    vm.cardClick(A("a1"), { ctrlKey: true });        // unstage a1
+    expect(vm.staged).toEqual([T("t1")]);
+    vm.applyStaged();
+    expect(vm.focus).toEqual([T("t1")]);
+  });
+
+  test("each click adds a focus; clicking a selected box again deselects it", () => {
+    const { vm } = boot();
+    vm.cardClick(T("t1"));                            // plain: focus the template
+    expect(vm.focus).toEqual([T("t1")]);
+    vm.cardClick(A("a1"), { metaKey: true });         // stage on top of it
+    expect(vm.staged).toEqual([T("t1"), A("a1")]);
+    vm.applyStaged();
+    expect(vm.focus).toEqual([T("t1"), A("a1")]);
+    vm.cardClick(A("a1"));                            // already selected: deselect
+    expect(vm.focus).toEqual([T("t1")]);
+    vm.cardClick(A("a1"));                            // and re-add
+    expect(vm.focus).toEqual([T("t1"), A("a1")]);
+  });
+
+  test("Show all clears a multi-selection", () => {
+    const { vm } = boot();
+    vm.cardClick(A("a1"), { ctrlKey: true });
+    vm.cardClick(T("t1"), { ctrlKey: true });
+    vm.applyStaged();
+    vm.clearFocus();
+    expect(vm.focus).toEqual([]);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
+  });
+
+  test("drilling from a staged profile union into an action keeps the profiles and switches to the per-column drill", () => {
+    const { vm } = boot({ p2: true });
+    vm.cardClick(P("p1"), { ctrlKey: true });
+    vm.cardClick(P("p2"), { ctrlKey: true });
+    vm.applyStaged();
+    expect(vm.focusUnion).toBe(true);
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof", "Prof2"]);
+    vm.cardClick(A("a1"));                            // a new column: the union becomes the per-column drill
+    expect(vm.focus).toEqual([P("p1"), P("p2"), A("a1")]);
+    expect(vm.focusUnion).toBe(false);
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof", "Prof2"]);
+    expect(vm.columns.find((c) => c.kind === "action").items.map((n) => n.name)).toEqual(["Act"]);
+  });
+
+  test("clicking one selected profile of a pair de-selects just it; clicking it again joins the union", () => {
+    const { vm } = boot({ p2: true });
+    vm.cardClick(P("p1"), { ctrlKey: true });
+    vm.cardClick(P("p2"), { ctrlKey: true });
+    vm.applyStaged();
+    vm.cardClick(P("p1"));                            // de-select one at a time
+    expect(vm.focus).toEqual([P("p2")]);
+    expect(vm.focusUnion).toBe(true);
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof2"]);
+    vm.cardClick(P("p1"));                            // same column as the selection: it joins again
+    expect(vm.focus).toEqual([P("p2"), P("p1")]);
+    expect(vm.focusUnion).toBe(true);
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof", "Prof2"]);
+    vm.cardClick(P("p2"));
+    vm.cardClick(P("p1"));                            // the last one gone: the full board
+    expect(vm.focus).toEqual([]);
+    expect(vm.stepsFor).toBe(null);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 1, 2]);
+  });
+
+  test("a column's Clear button drops that column's selection and keeps the others", () => {
+    const { vm } = boot({ p2: true });
+    vm.cardClick(P("p1"), { ctrlKey: true });
+    vm.cardClick(P("p2"), { ctrlKey: true });
+    vm.applyStaged();
+    vm.cardClick(A("a1"));                            // drill: per-column selection
+    vm.toggleSteps(P("p1"));
+    expect(vm.colSelected("profile")).toBe(true);
+    expect(vm.colSelected("action")).toBe(true);
+    expect(vm.colSelected("template")).toBe(false);
+    vm.clearCol("profile");                           // drop both profiles: the action's own chain shows
+    expect(vm.focus).toEqual([A("a1")]);
+    expect(vm.colSelected("profile")).toBe(false);
+    expect(vm.stepsFor).toBe(P("p1"));                // the pinned profile is still on the board (the action's chain)
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof", "Prof2"]);
+    vm.clearCol("action");                            // the last selection gone: the full board
+    expect(vm.focus).toEqual([]);
+    expect(vm.stepsFor).toBe(null);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 1, 2]);
   });
 
   test("loads every module and lays the four columns out", () => {
@@ -609,5 +723,210 @@ describe("ztpTemplateMap view controller", () => {
       expect(vm.infoOpen).toBe(false);
       $scope.$destroy();
     });
+  });
+
+
+  test("no Steps column until a profile's Steps button is clicked", () => {
+    const { vm } = boot();
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "action", "template", "source"]);
+    vm.toggleSteps(P("p1"));
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "steps", "action", "template", "source"]);
+  });
+
+  test("with Actions moved ahead of Profiles the pinned Steps column goes on the left side", () => {
+    window.localStorage.setItem(COLS, JSON.stringify(["action", "profile", "template", "source"]));
+    const { vm } = boot();
+    vm.toggleSteps(P("p1"));
+    expect(vm.columns.map((c) => c.kind)).toEqual(["action", "steps", "profile", "template", "source"]);
+  });
+
+  test("opening a second profile's steps closes the first; clicking the open one toggles it shut", () => {
+    const { vm } = boot();
+    vm.toggleSteps(P("p1"));
+    vm.toggleSteps(P("p2"));                       // p2 is not in the board: column drops out entirely
+    expect(vm.stepsFor).toBe(P("p2"));
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "action", "template", "source"]);
+    vm.toggleSteps(P("p1"));                       // reopening p1 shows its steps
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "steps", "action", "template", "source"]);
+    vm.toggleSteps(P("p1"));                       // clicking the open one closes it
+    expect(vm.stepsFor).toBe(null);
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "action", "template", "source"]);
+  });
+
+  test("the pinned Steps column shows only that profile's steps, numbered", () => {
+    const { vm } = boot();
+    vm.toggleSteps(P("p1"));
+    const col = vm.columns.find((c) => c.kind === "steps");
+    expect(col.items).toHaveLength(1);
+    expect(col.items[0].kind).toBe("step");
+    expect(col.items[0].sequence).toBe(1);
+    expect(col.items[0].name).toBe("Step");
+  });
+
+  test("hiding the Profiles pill also hides the open steps column", () => {
+    const { vm, $scope } = boot();
+    vm.toggleSteps(P("p1"));
+    vm.kinds.profile = false;                         // hide the pill
+    $scope.$digest();
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "action", "template", "source"]);
+  });
+
+  test("clicking a step card focuses the step itself; de-selecting it keeps the other selections", () => {
+    const { vm } = boot();
+    vm.toggleSteps(P("p1"));                           // steps render only when the button pins them
+    const step = vm.columns.find((c) => c.kind === "steps").items[0];
+    vm.cardClick(P("p1"));                             // focusing the profile does NOT add a Steps column...
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "steps", "action", "template", "source"]);
+    vm.toggleSteps(P("p1"));                           // open it again
+    vm.stepClick(step, {});
+    expect(vm.focus).toEqual([P("p1"), step.id]);      // the step joins the focus; nothing is dropped
+    vm.stepClick(step, {});                            // de-selecting the step keeps the profile
+    expect(vm.focus).toEqual([P("p1")]);
+  });
+
+  test("a step click stages the step under Ctrl", () => {
+    const { vm } = boot();
+    const step = vm.model.nodes["/api/3/ztpf_automation_profile_steps/ps1"];
+    vm.stepClick(step, { ctrlKey: true });
+    expect(vm.focus).toEqual([]);                    // staged, not applied
+    expect(vm.staged).toEqual([step.id]);
+    vm.applyStaged();
+    expect(vm.focus).toEqual([step.id]);
+  });
+
+  test("opening a step reads the record and shows its arguments", () => {
+    const { vm, $httpBackend } = boot();
+    const STEP = "/api/3/ztpf_automation_profile_steps/ps1";
+    $httpBackend.whenGET(STEP).respond({
+      "@id": STEP, stepSequence: 1, name: "Step", triggerKey: "ZTPF Validate Data",
+      stepARGS: "--device {{ device }} --force",
+      ztpfAutomationProfiles: { "@id": P("p1"), name: "Prof" },
+      ztpfAutomationActions: { "@id": A("a1"), name: "Act" },
+    });
+    vm.select(STEP);
+    $httpBackend.flush();
+    const d = vm.detailOf(STEP);
+    expect(d.state).toBe("ready");
+    const keys = d.fields.map((f) => f.key);
+    expect(keys).toEqual(expect.arrayContaining(["stepSequence", "name", "triggerKey", "stepARGS", "profile", "action"]));
+    expect(d.fields.find((f) => f.key === "stepARGS").value).toContain("--device");
+  });
+
+  test("the widget exposes its version, shown by default", () => {
+    const { vm } = boot();
+    const info = require("../widget/info.json");
+    expect(vm.widgetVersion).toBe(info.version);
+    expect(vm.showVersion).toBe(true);
+  });
+
+  test("the pinned Steps column cannot be reordered", () => {
+    const { vm } = boot();
+    vm.toggleSteps(P("p1"));
+    const withSteps = vm.columns.map((c) => c.kind);
+    vm.dropCol("steps", "action");
+    vm.dropCol("action", "steps");
+    expect(vm.columns.map((c) => c.kind)).toEqual(withSteps);
+    expect(window.localStorage.getItem(COLS)).toBe(null);
+  });
+
+  test("a step box is not a drop target while dragging a card", () => {
+    const { vm } = boot();
+    const step = vm.model.nodes["/api/3/ztpf_automation_profile_steps/ps1"];
+    vm.dragStart(A("a1"));
+    expect(vm.dropState(step.id)).toBe("");          // not an accepting target: no highlight
+    vm.overStart(step.id);                            // pointer over it: explicitly refused
+    expect(vm.dropState(step.id)).toBe("refuse");
+  });
+
+
+  test("clicking a profile never shows steps unless the Steps button is pushed", () => {
+    const { vm } = boot();
+    vm.cardClick(P("p1"));
+    const kinds = vm.columns.map((c) => c.kind);
+    expect(kinds).not.toContain("steps");
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 0, 1]);
+  });
+
+  test("clicking an action shows the chain but no steps until the Steps button is pushed; then only that profile's steps show", () => {
+    const { vm } = boot();
+    vm.cardClick(A("a1"));
+    expect(vm.columns.map((c) => c.kind)).not.toContain("steps");
+    vm.toggleSteps(P("p1"));                           // pin p1's steps
+    const steps = vm.columns.find((c) => c.kind === "steps").items;
+    expect(steps.map((n) => n.name)).toEqual(["Step"]);
+    expect(vm.columns.find((c) => c.kind === "action").items.map((n) => n.name)).toEqual(["Act"]);
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof"]);
+  });
+
+  test("clicking a step narrows to that step; Show all clears every selection and collapses the steps", () => {
+    const { vm } = boot();
+    const STEP = "/api/3/ztpf_automation_profile_steps/ps1";
+    vm.toggleSteps(P("p1"));                           // steps only via the button
+    vm.cardClick(A("a1"));
+    vm.cardClick(STEP);
+    expect(vm.focus).toEqual([A("a1"), STEP]);
+    vm.clearFocus();                                   // the Show all button calls this
+    expect(vm.focus).toEqual([]);
+    expect(vm.stepsFor).toBe(null);                    // Show all also collapses an open Steps column
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "action", "template", "source"]);
+  });
+
+  test("clicking an action after a profile narrows to the two clicked records, not the action's other users", () => {
+    const { vm } = boot();
+    vm.cardClick(P("p1"));                             // the profile: its chain
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof"]);
+    expect(vm.columns.find((c) => c.kind === "action").items.map((n) => n.name)).toEqual(["Act"]);
+    vm.cardClick(A("a1"));                             // drill into the action: only what the two share
+    expect(vm.focus).toEqual([P("p1"), A("a1")]);
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof"]);
+    expect(vm.columns.find((c) => c.kind === "action").items.map((n) => n.name)).toEqual(["Act"]);
+    vm.cardClick(A("a1"));                             // clicking the last click again steps back to the profile
+    expect(vm.focus).toEqual([P("p1")]);
+  });
+
+  test("with a profile and action on the path, the open Steps column shows only the step linking them", () => {
+    const { vm } = boot();
+    vm.cardClick(P("p1"));
+    vm.cardClick(A("a1"));
+    vm.toggleSteps(P("p1"));
+    const steps = vm.columns.find((c) => c.kind === "steps").items;
+    expect(steps.map((n) => n.id)).toEqual(["/api/3/ztpf_automation_profile_steps/ps1"]);
+    vm.clearFocus();                                   // Show all collapses the column as well
+    expect(vm.columns.map((c) => c.kind)).not.toContain("steps");
+  });
+
+  test("clicking the profile Steps button de-selects focused steps", () => {
+    const { vm } = boot();
+    const STEP = "/api/3/ztpf_automation_profile_steps/ps1";
+    vm.toggleSteps(P("p1"));
+    vm.cardClick(STEP);                                // focus the step
+    expect(vm.focus).toEqual([STEP]);
+    vm.toggleSteps(P("p1"));                           // close the pinned steps...
+    expect(vm.focus).toEqual([]);                      // ...and focused steps are de-selected
+    expect(vm.stepsFor).toBe(null);
+    vm.toggleSteps(P("p1"));                           // open again
+    expect(vm.stepsFor).toBe(P("p1"));
+  });
+
+  test("open record falls back to the module route when the state is unknown", () => {
+    const { vm } = boot();
+    const opened = [];
+    const origOpen = window.open;
+    window.open = (href, target) => { opened.push([href, target]); return null; };
+    vm.openRecord(vm.model.nodes[A("a1")]);
+    window.open = origOpen;
+    expect(opened).toEqual([["/modules/ztpf_automation_actions/a1", "_blank"]]);
+  });
+
+  test("the focus bar counts chain records the text filter hides and Clear filter restores them", () => {
+    const { vm, $scope } = boot();
+    vm.text = "Act";                                   // only the action matches
+    $scope.$digest();
+    vm.cardClick(A("a1"));                             // focus the action; its neighbours are off-screen
+    expect(vm.hiddenByFilter).toBe(3);                 // Prof, Step, Src
+    vm.text = "";                                      // clear the filter
+    $scope.$digest();
+    expect(vm.hiddenByFilter).toBe(0);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 0, 1]);
   });
 });

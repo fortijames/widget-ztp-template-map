@@ -127,6 +127,14 @@ describe("tplMap focus and filter", () => {
     expect(names(tm.visibleIds(m, { focus: P("p2") }))).toEqual(["Get ints", "Interfaces", "Other"]);
   });
 
+  test("several focus roots narrow the board to the union of their chains", () => {
+    // union of a2's chain (Get ints chain, p2-side) and s2's (nothing related)
+    expect(names(tm.visibleIds(m, { focus: [S("s2"), P("p2")] }))).toEqual(["Get ints", "Interfaces", "Other", "Unused source"]);
+    // a single-element array behaves like a single id; an empty array shows everything
+    expect(names(tm.visibleIds(m, { focus: [A("a1")] }))).toEqual(names(tm.visibleIds(m, { focus: A("a1") })));
+    expect(Object.keys(tm.visibleIds(m, { focus: [] })).length).toBe(Object.keys(tm.visibleIds(m, {})).length);
+  });
+
   test("a data source's focus reaches everything that uses it, to the profiles; an unused one shows alone", () => {
     expect(names(tm.visibleIds(m, { focus: S("s1") }))).toEqual(
       ["Get ints", "Interfaces", "Loopback", "Make loopback", "Other", "Single loopback"]);
@@ -163,6 +171,25 @@ describe("tplMap focus and filter", () => {
 
   test("a template reaches its data sources and, through its actions, its profiles; not its sibling templates", () => {
     expect(chainNames(T("TA"))).toEqual(["A", "P", "S", "TA"]);
+  });
+
+  test("levels mode unions within a kind: two selected profiles keep both chains", () => {
+    const c = chain();
+    const want = Object.keys(tm.visibleIds(c, { focus: [P("P"), P("Q")] }));
+    expect(Object.keys(tm.visibleIds(c, { focus: [P("P"), P("Q")], levels: true }))).toEqual(want);
+  });
+
+  test("levels mode intersects across kinds: a profile and an action of another profile share only what connects them", () => {
+    const c = chain();
+    const namesOf = (v) => Object.keys(v).map((id) => c.nodes[id].name).sort();
+    expect(namesOf(tm.visibleIds(c, { focus: [P("P"), A("B")], levels: true }))).toEqual(["S"]);
+  });
+
+  test("levels mode: a profile then one of its actions keeps the profile and drops the action's other profiles", () => {
+    // a1 is carried by BOTH profiles: the flat union shows both, the drill shows only the clicked one.
+    expect(names(tm.visibleIds(m, { focus: [P("p1"), A("a1")] }))).toContain("Other");
+    const drilled = names(tm.visibleIds(m, { focus: [P("p1"), A("a1")], levels: true }));
+    expect(drilled).toEqual(["Get ints", "Interfaces", "Single loopback"]);
   });
 
   test("an action's focus is unchanged: it already has sources, templates and profiles directly", () => {
@@ -504,5 +531,84 @@ describe("tplMap trend, health and steps figures", () => {
     const m = tm.build({ profiles: [{ "@id": P("X"), name: "X" }],
       profileSteps: [{ name: "Second", stepSequence: 2, ztpfAutomationProfiles: { "@id": P("X") } }, { name: "First", stepSequence: 1, ztpfAutomationProfiles: { "@id": P("X") } }] });
     expect(m.nodes[P("X")].stepNames).toEqual(["First", "Second"]);
+  });
+});
+
+describe("tplMap steps", () => {
+  const STEP = "/api/3/ztpf_automation_profile_steps/ps1";
+  const stepsRaw = () => ({
+    templates: [],
+    sources: [],
+    actions: [{ "@id": A("a1"), name: "Act" }],
+    profiles: [{ "@id": P("p1"), name: "Prof" }],
+    profileSteps: [
+      { "@id": STEP, name: "Confirm", stepSequence: 1, triggerKey: "ZTPF Validate", stepARGS: "",
+        ztpfAutomationActions: { "@id": A("a1") }, ztpfAutomationProfiles: { "@id": P("p1") } },
+      { "@id": "/api/3/ztpf_automation_profile_steps/ps2", name: "Routing step", stepSequence: 2,
+        ztpfAutomationActions: null, ztpfAutomationProfiles: { "@id": P("p1") } },
+    ],
+    usage: [],
+    runs: [],
+  });
+  const m = tm.build(stepsRaw());
+
+  test("profile steps are registered as nodes, out of KINDS and out of every order array", () => {
+    expect(tm.KINDS).toEqual(["source", "template", "action", "profile"]);
+    expect(m.order.profile).toBeDefined();
+    expect(m.order.step).toBeUndefined();
+    expect(m.nodes[STEP]).toBeDefined();
+    expect(m.nodes[STEP].kind).toBe("step");
+    expect(m.nodes[STEP].sequence).toBe(1);
+    expect(m.nodes[STEP].profileId).toBe(P("p1"));
+    expect(m.nodes[STEP].actionId).toBe(A("a1"));
+    expect(m.steps).toContain(STEP);
+    expect(m.steps).toHaveLength(2);
+  });
+
+  test("a routing step with no action node still registers", () => {
+    const r = m.nodes["/api/3/ztpf_automation_profile_steps/ps2"];
+    expect(r).toBeDefined();
+    expect(r.actionId).toBe(null);
+  });
+
+  test("a step's fields for the detail panel carry Step #, Name, Trigger and Args", () => {
+    const fields = tm.fieldsFor("step", {
+      "@id": STEP, stepSequence: 2, name: "Confirm", triggerKey: "ZTPF Validate",
+      stepARGS: "--device {{ var }} --force",
+      ztpfAutomationProfiles: { "@id": P("p1"), name: "Prof" },
+      ztpfAutomationActions: { "@id": A("a1"), name: "Act" },
+    });
+    const byKey = {};
+    fields.forEach((f) => { byKey[f.key] = f; });
+    expect(byKey.stepSequence.value).toBe(2);
+    expect(byKey.name.value).toBe("Confirm");
+    expect(byKey.triggerKey.value).toBe("ZTPF Validate");
+    expect(byKey.stepARGS.value).toContain("--device");
+    expect(byKey.profile.value).toBe("Prof");
+    expect(byKey.action.value).toBe("Act");
+  });
+
+  test("focusing a profile pulls its chain steps into the visible set", () => {
+    const v = tm.visibleIds(m, { focus: P("p1") });
+    expect(v[STEP]).toBe(true);
+    expect(v["/api/3/ztpf_automation_profile_steps/ps2"]).toBe(true);
+  });
+
+  test("focusing an action pulls in the step that uses it and its profile", () => {
+    const v = tm.visibleIds(m, { focus: A("a1") });
+    expect(v[STEP]).toBe(true);
+    expect(v[P("p1")]).toBe(true);
+  });
+
+  test("focusing the step itself keeps the step and its neighbours", () => {
+    const v = tm.visibleIds(m, { focus: STEP });
+    expect(v[STEP]).toBe(true);
+    expect(v[A("a1")]).toBe(true);
+    expect(v[P("p1")]).toBe(true);
+  });
+
+  test("with no filter every step is enumerated in the visible set", () => {
+    const v = tm.visibleIds(m, {});
+    expect(v[STEP]).toBe(true);
   });
 });
