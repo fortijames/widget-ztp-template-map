@@ -9,7 +9,7 @@ require("../widget/view.controller.js");
 
 const ngModule = window.angular.mock.module;
 const ngInject = window.angular.mock.inject;
-const CTRL = "ztpTemplateMap109DevCtrl";
+const CTRL = "ztpTemplateMap1010DevCtrl";
 const A = (u) => "/api/3/ztpf_automation_actions/" + u;
 const S = (u) => "/api/3/ztpf_metadata_sources/" + u;
 const T = (u) => "/api/3/ztpf_templates/" + u;
@@ -29,10 +29,13 @@ function boot(opts) {
       { "@id": T("t1"), name: "Tpl", ztpfMetadataSources: [{ "@id": S("s2") }], ztpfAutomationActions: [] }]);
     list(/\/api\/query\/ztpf_automation_actions/, [
       { "@id": A("a1"), name: "Act", ztpfMetadataSources: [{ "@id": S("s1") }] }]);
-    list(/\/api\/query\/ztpf_automation_profiles\?/, [{ "@id": P("p1"), name: "Prof" }]);
+    list(/\/api\/query\/ztpf_automation_profiles\?/, [
+      { "@id": P("p1"), name: "Prof" }].concat(opts.p2 ? [{ "@id": P("p2"), name: "Prof2" }] : []));
     list(/\/api\/query\/ztpf_automation_profile_steps/, [
       { "@id": "/api/3/ztpf_automation_profile_steps/ps1", name: "Step", stepSequence: 1,
-        ztpfAutomationActions: { "@id": A("a1") }, ztpfAutomationProfiles: { "@id": P("p1") } }]);
+        ztpfAutomationActions: { "@id": A("a1") }, ztpfAutomationProfiles: { "@id": P("p1") } }]
+      .concat(opts.p2 ? [{ "@id": "/api/3/ztpf_automation_profile_steps/ps2", name: "Step2", stepSequence: 1,
+        ztpfAutomationActions: { "@id": A("a1") }, ztpfAutomationProfiles: { "@id": P("p2") } }] : []));
     const isRuns = (body) => String(body).indexOf("ztpfRunGroups.name") >= 0;
     $httpBackend.whenPOST(/\/api\/query\/ztpf_device_automation_steps/, isRuns).respond({ "hydra:member": [
       { grp: "g1", dev: "dev1", n: 1, name: "Step", st: "Complete", action: "a1", t: "2026-02-01 00:00:00" }] });
@@ -152,6 +155,61 @@ describe("ztpTemplateMap view controller", () => {
     vm.clearFocus();
     expect(vm.focus).toEqual([]);
     expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
+  });
+
+  test("drilling from a staged profile union into an action keeps the profiles and switches to the per-column drill", () => {
+    const { vm } = boot({ p2: true });
+    vm.cardClick(P("p1"), { ctrlKey: true });
+    vm.cardClick(P("p2"), { ctrlKey: true });
+    vm.applyStaged();
+    expect(vm.focusUnion).toBe(true);
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof", "Prof2"]);
+    vm.cardClick(A("a1"));                            // a new column: the union becomes the per-column drill
+    expect(vm.focus).toEqual([P("p1"), P("p2"), A("a1")]);
+    expect(vm.focusUnion).toBe(false);
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof", "Prof2"]);
+    expect(vm.columns.find((c) => c.kind === "action").items.map((n) => n.name)).toEqual(["Act"]);
+  });
+
+  test("clicking one selected profile of a pair de-selects just it; clicking it again joins the union", () => {
+    const { vm } = boot({ p2: true });
+    vm.cardClick(P("p1"), { ctrlKey: true });
+    vm.cardClick(P("p2"), { ctrlKey: true });
+    vm.applyStaged();
+    vm.cardClick(P("p1"));                            // de-select one at a time
+    expect(vm.focus).toEqual([P("p2")]);
+    expect(vm.focusUnion).toBe(true);
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof2"]);
+    vm.cardClick(P("p1"));                            // same column as the selection: it joins again
+    expect(vm.focus).toEqual([P("p2"), P("p1")]);
+    expect(vm.focusUnion).toBe(true);
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof", "Prof2"]);
+    vm.cardClick(P("p2"));
+    vm.cardClick(P("p1"));                            // the last one gone: the full board
+    expect(vm.focus).toEqual([]);
+    expect(vm.stepsFor).toBe(null);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 1, 2]);
+  });
+
+  test("a column's Clear button drops that column's selection and keeps the others", () => {
+    const { vm } = boot({ p2: true });
+    vm.cardClick(P("p1"), { ctrlKey: true });
+    vm.cardClick(P("p2"), { ctrlKey: true });
+    vm.applyStaged();
+    vm.cardClick(A("a1"));                            // drill: per-column selection
+    vm.toggleSteps(P("p1"));
+    expect(vm.colSelected("profile")).toBe(true);
+    expect(vm.colSelected("action")).toBe(true);
+    expect(vm.colSelected("template")).toBe(false);
+    vm.clearCol("profile");                           // drop both profiles: the action's own chain shows
+    expect(vm.focus).toEqual([A("a1")]);
+    expect(vm.colSelected("profile")).toBe(false);
+    expect(vm.stepsFor).toBe(P("p1"));                // the pinned profile is still on the board (the action's chain)
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof", "Prof2"]);
+    vm.clearCol("action");                            // the last selection gone: the full board
+    expect(vm.focus).toEqual([]);
+    expect(vm.stepsFor).toBe(null);
+    expect(vm.columns.map((c) => c.items.length)).toEqual([2, 1, 1, 2]);
   });
 
   test("loads every module and lays the four columns out", () => {

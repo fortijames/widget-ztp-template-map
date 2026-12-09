@@ -446,14 +446,16 @@
     });
     return set;
   }
-  // mode "intersect": the INTERSECTION of every root's chain -- what the clicked records share.
-  // That is the drill-in a click path needs: focusing a profile and then one of its actions
-  // narrows to the two of them (and the chain between), never out to the action's other profiles.
-  // Default (and single-root) stays the UNION of the chains.
+  // mode "levels" (the click path): the roots are grouped by their column's kind, in the order
+  // first clicked. Within one kind the selected chains UNION (multi-select a column with
+  // Ctrl/Cmd+click: two profiles show both chains); across kinds the results INTERSECT -- each
+  // drill-in narrows the board to what the clicked records share, so focusing a profile and then
+  // one of its actions shows the two of them and never the action's other profiles. Default (and
+  // single-root) stays the flat UNION of the chains.
   function focusSet(model, id, mode) {
     var roots = asList(id).filter(function (v) { return v && model.nodes[v]; });
     if (!roots.length) return null;
-    if (roots.length === 1 || mode !== "intersect") {
+    if (roots.length === 1 || mode !== "levels") {
       var set = {};
       roots.forEach(function (rootId) {
         var c = chainOf(model, rootId);
@@ -461,13 +463,23 @@
       });
       return set;
     }
-    var sets = roots.map(function (r) { return chainOf(model, r); });
-    var out = {};
-    Object.keys(sets[0]).forEach(function (k) {
-      for (var i = 1; i < sets.length; i++) if (!sets[i][k]) return;
-      out[k] = true;
+    var byKind = {}, kindOrder = [];
+    roots.forEach(function (r) {
+      var k = model.nodes[r].kind;
+      if (!byKind[k]) { byKind[k] = []; kindOrder.push(k); }
+      byKind[k].push(r);
     });
-    return out;
+    var out = null;
+    kindOrder.forEach(function (k) {
+      var u = {};
+      byKind[k].forEach(function (r) {
+        var c = chainOf(model, r);
+        Object.keys(c).forEach(function (x) { u[x] = true; });
+      });
+      if (out == null) { out = u; return; }
+      Object.keys(out).forEach(function (x) { if (!u[x]) delete out[x]; });
+    });
+    return out || {};
   }
 
   // Which boxes show. focus (id | array of ids | null), text filter, and which kinds are on.
@@ -475,7 +487,7 @@
     opts = opts || {};
     var q = (opts.text || "").trim().toLowerCase();
     var focusRoots = asList(opts.focus).filter(Boolean);
-    var focus = focusSet(model, focusRoots, opts.intersect ? "intersect" : undefined);
+    var focus = focusSet(model, focusRoots, opts.levels ? "levels" : undefined);
     var kinds = opts.kinds || {};
     var out = {};
     Object.keys(model.nodes).forEach(function (id) {

@@ -173,6 +173,25 @@ describe("tplMap focus and filter", () => {
     expect(chainNames(T("TA"))).toEqual(["A", "P", "S", "TA"]);
   });
 
+  test("levels mode unions within a kind: two selected profiles keep both chains", () => {
+    const c = chain();
+    const want = Object.keys(tm.visibleIds(c, { focus: [P("P"), P("Q")] }));
+    expect(Object.keys(tm.visibleIds(c, { focus: [P("P"), P("Q")], levels: true }))).toEqual(want);
+  });
+
+  test("levels mode intersects across kinds: a profile and an action of another profile share only what connects them", () => {
+    const c = chain();
+    const namesOf = (v) => Object.keys(v).map((id) => c.nodes[id].name).sort();
+    expect(namesOf(tm.visibleIds(c, { focus: [P("P"), A("B")], levels: true }))).toEqual(["S"]);
+  });
+
+  test("levels mode: a profile then one of its actions keeps the profile and drops the action's other profiles", () => {
+    // a1 is carried by BOTH profiles: the flat union shows both, the drill shows only the clicked one.
+    expect(names(tm.visibleIds(m, { focus: [P("p1"), A("a1")] }))).toContain("Other");
+    const drilled = names(tm.visibleIds(m, { focus: [P("p1"), A("a1")], levels: true }));
+    expect(drilled).toEqual(["Get ints", "Interfaces", "Single loopback"]);
+  });
+
   test("an action's focus is unchanged: it already has sources, templates and profiles directly", () => {
     expect(names(tm.visibleIds(m, { focus: A("a1") }))).toEqual(["Get ints", "Interfaces", "Other", "Single loopback"]);
   });

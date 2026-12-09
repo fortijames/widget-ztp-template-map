@@ -4,7 +4,7 @@
    Copyright end */
 "use strict";
 // VIEW controller. The harness/SOAR resolves the name as `<name><numericVersion>DevCtrl`
-// -- ztpTemplateMap109DevCtrl for v1.0.9. `widget bump` rewrites the suffix; never hand-edit it.
+// -- ztpTemplateMap1010DevCtrl for v1.0.10. `widget bump` rewrites the suffix; never hand-edit it.
 //
 // All the rules (nodes, edges, usage, focus, what a drop means) live in the pure
 // module widgetAssets/js/tplMap.js (window.tplMap). This controller loads the
@@ -14,7 +14,7 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("ztpTemplateMap109DevCtrl", ztpTemplateMap109DevCtrl)
+    .controller("ztpTemplateMap1010DevCtrl", ztpTemplateMap1010DevCtrl)
     // One directive carries the drag and drop plumbing for a box, because
     // AngularJS has no ng-dragstart/ng-drop. It only forwards to the controller.
     .directive("ztpTmDnd", function () {
@@ -86,16 +86,16 @@
       };
     });
 
-  ztpTemplateMap109DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
+  ztpTemplateMap1010DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
 
-  function ztpTemplateMap109DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
+  function ztpTemplateMap1010DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
     var tm = $window.tplMap;
     var PAGE = 500;
     var ADD_STEP_PLAYBOOK = "Add Step from Action to Device or Automation Profile";
 
     $scope.config = angular.extend({}, { title: "ZTPF Template Map", openInNewTab: true }, config || {});
 
-    var VERSION = "1.0.9";       // keep in step with info.json; the lint test checks this
+    var VERSION = "1.0.10";       // keep in step with info.json; the lint test checks this
     var vm = $scope.vm = {
       state: "loading",          // loading | ready | error
       error: "",
@@ -105,8 +105,8 @@
       kinds: { source: true, template: true, action: true, profile: true },
       kindList: [],              // the kind pills, in column order (set below once the order is known)
       model: null,
-      focus: [],                   // the click path: record ids in the order clicked; the board narrows to what they share
-      focusUnion: false,           // a Ctrl/Cmd-staged selection is showing as a UNION; the next plain click starts a new path
+      focus: [],                   // the current selection: record ids grouped per column; within a column the chains union, across columns they narrow
+      focusUnion: false,           // the selection is showing as one flat UNION (a Ctrl/Cmd-staged multi-column pick); a plain click on a card of a new kind switches to the per-column drill
       staged: [],                  // boxes toggled with Ctrl/Cmd+click while the key is held; applied to focus on keyup
       ctrlHold: false,             // a Ctrl/Cmd-click gesture is in progress (staged is live)
       stepsFor: null,              // profileId whose steps are shown in the pinned Steps column (null: no steps shown)
@@ -289,10 +289,10 @@
     // ---- view state -----------------------------------------------------------
     function refresh() {
       if (!vm.model) return;
-      vm.visible = tm.visibleIds(vm.model, { focus: vm.focus, text: vm.text, kinds: vm.kinds, intersect: !vm.focusUnion });
+      vm.visible = tm.visibleIds(vm.model, { focus: vm.focus, text: vm.text, kinds: vm.kinds, levels: !vm.focusUnion });
       var hiddenByText = 0;
       if (vm.focus.length && (vm.text || "").trim()) {
-        var wide = tm.visibleIds(vm.model, { focus: vm.focus, kinds: vm.kinds, intersect: !vm.focusUnion });
+        var wide = tm.visibleIds(vm.model, { focus: vm.focus, kinds: vm.kinds, levels: !vm.focusUnion });
         Object.keys(wide).forEach(function (id) { if (!vm.visible[id]) hiddenByText++; });
       }
       vm.hiddenByFilter = hiddenByText;
@@ -377,7 +377,7 @@
       // the chain's own links (action-template, template-source, step-action) at .32 opacity,
       // which read as "missing relationships" on the board. With no focus, only the hovered /
       // selected record's own lines light up.
-      var chain = vm.focus.length ? tm.focusSet(vm.model, vm.focus, vm.focusUnion ? undefined : "intersect") : null;
+      var chain = vm.focus.length ? tm.focusSet(vm.model, vm.focus, vm.focusUnion ? undefined : "levels") : null;
       function isHot(a, b) {
         if (chain) return !!(chain[a] && chain[b]);
         return hasEmphasis && (emphasis[a] || emphasis[b]);
@@ -636,16 +636,17 @@
     vm.isLong = function (v) { return typeof v === "string" && (v.split("\n").length > 8 || v.length > 600); };
     vm.toggle = function (id, key) { vm.expanded[id + "|" + key] = !vm.expanded[id + "|" + key]; };
     vm.isExpanded = function (id, key) { return !!vm.expanded[id + "|" + key]; };
-    // Focus is a click PATH, not a growing pile: each plain click narrows the board to what the
-    // clicked record shares with the path so far (the intersection of chains), so drilling from a
-    // profile into one of its actions shows the two of them -- never the action's other profiles.
-    // Plain click on a card already on the path steps BACK to before that click (the last click:
-    // one level up; nothing left: the full board, and an open Steps column collapses with it).
-    // Ctrl/Cmd+click still stages a union selection while the key is held; applying it shows every
-    // staged chain at once, and the next plain click starts a fresh path from the clicked card.
+    // The board is selected per COLUMN. Within one column the selected records' chains UNION
+    // (Ctrl/Cmd+click stages several; a plain click on an unselected card of a column that
+    // already has a selection joins it), and across columns the unions INTERSECT: drilling from
+    // the selected profiles into one action narrows the board to what they share, so the action's
+    // OTHER profiles never leak in. Clicking a selected card de-selects just that card, one at a
+    // time; a column header's Clear button drops that column's whole selection. Every column's
+    // selection dropped means the full board again, and an open Steps column collapses with it.
     // A staged click never opens the detail card: that is the card's Details button (vm.select).
     vm.focusOn = function (ids) { vm.focus = asArray(ids); vm.focusUnion = false; refresh(); };
     function asArray(ids) { return (Array.isArray(ids) ? ids : [ids]).filter(function (v, i, a) { return v && a.indexOf(v) === i; }); }
+    function kindOf(id) { return (vm.model && vm.model.nodes[id]) ? vm.model.nodes[id].kind : null; }
     vm.cardClick = function (id, $event) {
       var mod = $event && ($event.ctrlKey || $event.metaKey);
       if (mod) {
@@ -657,14 +658,16 @@
       vm.staged = []; vm.ctrlHold = false;
       var fi = vm.focus.indexOf(id);
       if (fi >= 0) {
-        if (vm.focusUnion) vm.focus.splice(fi, 1);   // union: remove just this record, the rest stay
-        else vm.focus = vm.focus.slice(0, fi);       // path: step back to before that click
+        vm.focus.splice(fi, 1);                     // de-select just this record; the rest of the selection stays
         if (!vm.focus.length) {
           vm.focusUnion = false;
-          vm.stepsFor = null;                        // the full board again: collapse the Steps column too
+          vm.stepsFor = null;                       // nothing selected: the full board, Steps column collapsed
         }
+      } else if (vm.focusUnion && kindOf(id) && vm.focus.some(function (f) { return kindOf(f) === kindOf(id); })) {
+        vm.focus.push(id);                          // same column as an existing selection: it joins the union
       } else {
-        vm.focus.push(id);                           // path: drill in -- or, in a staged union, another record joins
+        vm.focusUnion = false;                      // a new column: switch the board to the per-column drill
+        vm.focus.push(id);
       }
       refresh();
     };
@@ -675,6 +678,21 @@
       vm.focusUnion = true;
       vm.ctrlHold = false;
       refresh();
+    };
+    // Per-column Clear: the header button of a column drops that column's selections ("steps"
+    // column -> step records) and keeps every other column's. Dropping the last one empties the
+    // focus (full board, Steps column collapsed).
+    vm.colSelected = function (kind) {
+      var nk = kind === "steps" ? "step" : kind;
+      return vm.focus.some(function (f) { return kindOf(f) === nk; });
+    };
+    vm.clearCol = function (kind) {
+      var nk = kind === "steps" ? "step" : kind;
+      vm.focus = vm.focus.filter(function (f) { return kindOf(f) !== nk; });
+      vm.staged = []; vm.ctrlHold = false;
+      if (!vm.focus.length) { vm.focusUnion = false; vm.stepsFor = null; }
+      refresh();
+      if (vm.stepsFor && !vm.visible[vm.stepsFor]) { vm.stepsFor = null; refresh(); }   // the pinned profile is gone from the board: collapse its Steps column
     };
     vm.clearFocus = function () {
       vm.focus = []; vm.staged = []; vm.ctrlHold = false; vm.focusUnion = false;
