@@ -115,6 +115,15 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.ctrlHold).toBe(false);
   });
 
+  test("leaving the window while Ctrl is held applies the staged boxes (the keyup never arrives)", () => {
+    const { vm } = boot();
+    vm.cardClick(A("a1"), { ctrlKey: true });
+    expect(vm.focus).toEqual([]);
+    window.dispatchEvent(new window.Event("blur"));
+    expect(vm.focus).toEqual([A("a1")]);
+    expect(vm.ctrlHold).toBe(false);
+  });
+
   test("a staged multi-focus narrows the board to the union of the chains", () => {
     const { vm } = boot();
     vm.cardClick(A("a1"), { ctrlKey: true });
