@@ -9,7 +9,7 @@ require("../widget/view.controller.js");
 
 const ngModule = window.angular.mock.module;
 const ngInject = window.angular.mock.inject;
-const CTRL = "ztpTemplateMap1010DevCtrl";
+const CTRL = "ztpTemplateMap1011DevCtrl";
 const A = (u) => "/api/3/ztpf_automation_actions/" + u;
 const S = (u) => "/api/3/ztpf_metadata_sources/" + u;
 const T = (u) => "/api/3/ztpf_templates/" + u;
@@ -115,12 +115,32 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.ctrlHold).toBe(false);
   });
 
-  test("a staged multi-focus narrows the board to the union of the chains", () => {
-    const { vm } = boot();
+  test("Ctrl/Cmd staging follows the per-column model: same column unions, across columns they intersect", () => {
+    const { vm } = boot({ p2: true });
+    vm.cardClick(P("p1"), { ctrlKey: true });
+    vm.cardClick(P("p2"), { ctrlKey: true });
+    vm.applyStaged();                                  // two profiles: both chains (union within the column)
+    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof", "Prof2"], ["Act"], [], ["Src"]]);
+    vm.clearFocus();
     vm.cardClick(A("a1"), { ctrlKey: true });
     vm.cardClick(T("t1"), { ctrlKey: true });
-    vm.applyStaged();
-    expect(vm.columns.map((c) => c.items.map((n) => n.name))).toEqual([["Prof"], ["Act"], ["Tpl"], ["Src", "Src2"]]);
+    vm.applyStaged();                                  // an action and an unrelated template: nothing shared
+    expect(vm.columns.map((c) => c.items.length)).toEqual([0, 0, 0, 0]);
+  });
+
+  test("Ctrl+clicking steps alongside a focused profile narrows the board to those steps", () => {
+    const { vm } = boot({ p2: true });
+    vm.cardClick(P("p1"));                             // the profile's chain
+    vm.toggleSteps(P("p1"));
+    vm.cardClick("/api/3/ztpf_automation_profile_steps/ps1", { ctrlKey: true });
+    vm.cardClick("/api/3/ztpf_automation_profile_steps/ps2", { ctrlKey: true });
+    expect(vm.ctrlHold).toBe(true);                    // nothing applied while the key is held
+    window.document.dispatchEvent(new window.KeyboardEvent("keyup", { key: "Control" }));
+    expect(vm.focus).toEqual([P("p1"), "/api/3/ztpf_automation_profile_steps/ps1", "/api/3/ztpf_automation_profile_steps/ps2"]);
+    // per-column: the profiles' union intersected with the steps' union drops the other profile's step
+    expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof"]);
+    expect(vm.columns.find((c) => c.kind === "steps").items.map((n) => n.id)).toEqual(["/api/3/ztpf_automation_profile_steps/ps1"]);
+    expect(vm.columns.find((c) => c.kind === "action").items.map((n) => n.name)).toEqual(["Act"]);
   });
 
   test("Ctrl+click toggles a staged box off again; release applies what is left", () => {
@@ -157,32 +177,29 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
   });
 
-  test("drilling from a staged profile union into an action keeps the profiles and switches to the per-column drill", () => {
+  test("staging two profiles then drilling into an action keeps the profiles and narrows to what they share", () => {
     const { vm } = boot({ p2: true });
     vm.cardClick(P("p1"), { ctrlKey: true });
     vm.cardClick(P("p2"), { ctrlKey: true });
     vm.applyStaged();
-    expect(vm.focusUnion).toBe(true);
+    expect(vm.focus).toEqual([P("p1"), P("p2")]);
     expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof", "Prof2"]);
-    vm.cardClick(A("a1"));                            // a new column: the union becomes the per-column drill
+    vm.cardClick(A("a1"));                            // drill: the board narrows to what they share
     expect(vm.focus).toEqual([P("p1"), P("p2"), A("a1")]);
-    expect(vm.focusUnion).toBe(false);
     expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof", "Prof2"]);
     expect(vm.columns.find((c) => c.kind === "action").items.map((n) => n.name)).toEqual(["Act"]);
   });
 
-  test("clicking one selected profile of a pair de-selects just it; clicking it again joins the union", () => {
+  test("clicking one selected profile of a pair de-selects just it; clicking it again joins the selection", () => {
     const { vm } = boot({ p2: true });
     vm.cardClick(P("p1"), { ctrlKey: true });
     vm.cardClick(P("p2"), { ctrlKey: true });
     vm.applyStaged();
     vm.cardClick(P("p1"));                            // de-select one at a time
     expect(vm.focus).toEqual([P("p2")]);
-    expect(vm.focusUnion).toBe(true);
     expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof2"]);
     vm.cardClick(P("p1"));                            // same column as the selection: it joins again
     expect(vm.focus).toEqual([P("p2"), P("p1")]);
-    expect(vm.focusUnion).toBe(true);
     expect(vm.columns.find((c) => c.kind === "profile").items.map((n) => n.name)).toEqual(["Prof", "Prof2"]);
     vm.cardClick(P("p2"));
     vm.cardClick(P("p1"));                            // the last one gone: the full board
