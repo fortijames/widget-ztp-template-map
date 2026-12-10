@@ -603,6 +603,12 @@
     }
     $window.document.addEventListener("keydown", onKey);
     $window.document.addEventListener("keyup", onKeyUp);
+    // Switching window while Ctrl/Cmd is held never delivers the keyup: apply the staged selection on blur.
+    function onBlur() {
+      if (!vm.ctrlHold) return;
+      $scope.$apply(function () { vm.applyStaged(); });
+    }
+    $window.addEventListener("blur", onBlur);
     // A popover closes when you click away from it (a click on a card still selects that card).
     function onAway(e) {
       if (vm.placement !== "anchored" || (!vm.selected && !vm.historyOpen && !vm.infoOpen) || vm.pending) return;
@@ -616,6 +622,7 @@
     $scope.$on("$destroy", function () {
       $window.document.removeEventListener("keydown", onKey);
       $window.document.removeEventListener("keyup", onKeyUp);
+      $window.removeEventListener("blur", onBlur);
       $window.document.removeEventListener("click", onAway);
     });
     // The list carries no scripts. Read the one record (cached) when its box is opened.

@@ -128,6 +128,15 @@ describe("ztpTemplateMap view controller", () => {
     expect(vm.columns.map((c) => c.items.length)).toEqual([0, 0, 0, 0]);
   });
 
+  test("leaving the window while Ctrl is held applies the staged boxes (the keyup never arrives)", () => {
+    const { vm } = boot();
+    vm.cardClick(A("a1"), { ctrlKey: true });
+    expect(vm.focus).toEqual([]);
+    window.dispatchEvent(new window.Event("blur"));
+    expect(vm.focus).toEqual([A("a1")]);
+    expect(vm.ctrlHold).toBe(false);
+  });
+
   test("Ctrl+clicking steps alongside a focused profile narrows the board to those steps", () => {
     const { vm } = boot({ p2: true });
     vm.cardClick(P("p1"));                             // the profile's chain
