@@ -2,7 +2,7 @@
   "name": "widget-ztp-template-map",
   "private": true,
   "version": "0.0.0",
-  "description": "FortiSOAR ZTP Template Map widget: sources, templates, actions and profiles on one board",
+  "description": "FortiSOAR ZTPF Template Map widget: sources, templates, actions and profiles on one board",
   "license": "MIT",
   "scripts": {
     "test": "jest --config jest.config.js"
