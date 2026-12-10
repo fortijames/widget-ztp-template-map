@@ -2,3 +2,15 @@ node_modules/
 .DS_Store
 *.tgz
 package-lock.json
+# Local scratch: internal record data, appliance credentials, never publish.
+build-harness.js
+harness.html
+harness-*
+db_*.sh
+dump*.sh
+dump*.json
+query_*.sh
+dom-both.html
+shot-*.png
+edge-*.log
+repro.js
