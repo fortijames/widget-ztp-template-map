@@ -1,5 +1,5 @@
 <!-- VIEW template. No data-ng-controller on the root: the harness/SOAR wraps the widget. -->
-<script src="ztpTemplateMap-1.0.11/widgetAssets/js/tplMap.js"></script>
+<script src="ztpTemplateMap-1.0.12/widgetAssets/js/tplMap.js"></script>
 <style>
 .tpm{--tpm-bg:#14181f;--tpm-card:#1d232d;--tpm-line:#6a7d99;--tpm-text:#e6eaf0;--tpm-mute:#8b97a8;--tpm-focus:#4aa3ff;
   --tpm-source:#35c4a6;--tpm-template:#b78cff;--tpm-action:#ffb454;--tpm-profile:#5fa8ff;
@@ -225,11 +225,11 @@
   <div class="tpm-notice error" data-ng-repeat="e in vm.progress.errors" data-testid="tpm-error">{{ e }}</div>
 
   <div class="tpm-main" data-ng-if="vm.state === 'ready'" data-testid="tpm-main">
-    <div class="tpm-board" data-testid="tpm-board">
+    <div class="tpm-board" data-ng-style="{ 'grid-template-columns': 'repeat(' + (vm.viewCols.length || 1) + ', minmax(' + (vm.viewCols.length >= 5 ? 120 : 150) + 'px, 1fr))' }" data-testid="tpm-board">
       <svg class="tpm-svg" data-testid="tpm-links">
         <path class="tpm-line" data-ng-repeat="l in vm.lines track by l.key" data-ng-class="{hot: l.hot, dim: l.dim}" data-ng-attr-d="{{ vm.curve(l) }}"></path>
       </svg>
-      <div class="tpm-col" data-ng-repeat="col in vm.columns track by col.kind" data-testid="tpm-col-{{ col.kind }}">
+      <div class="tpm-col" data-ng-repeat="col in vm.viewCols track by col.kind" data-testid="tpm-col-{{ col.kind }}">
         <div class="tpm-colhead" data-ztp-tm-col-dnd="col.kind" data-ztp-tm-on-col-drop="vm.dropCol($from, $to)" title="{{ col.kind === 'steps' ? 'Always next to Profiles, on the side facing Actions' : 'Drag to move this column' }}" data-testid="tpm-colhead-{{ col.kind }}">
           <span class="tpm-grip" data-ng-if="col.kind !== 'steps'" aria-hidden="true">&#8942;&#8942;</span>{{ col.label }}<span data-ng-if="!vm.isLoading(col.kind)"> ({{ col.items.length }})</span><span class="tpm-spin" data-ng-if="vm.isLoading(col.kind)" data-testid="tpm-col-spin-{{ col.kind }}"></span>
           <button type="button" class="tpm-colbtn tpm-colclear" data-ng-if="vm.colSelected(col.kind)" data-ng-click="vm.clearCol(col.kind)" title="Clear this column's selection" aria-label="Clear the {{ col.label }} column selection" data-testid="tpm-col-clear-{{ col.kind }}">&#10005;</button>

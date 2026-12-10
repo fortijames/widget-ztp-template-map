@@ -4,7 +4,7 @@
    Copyright end */
 "use strict";
 // VIEW controller. The harness/SOAR resolves the name as `<name><numericVersion>DevCtrl`
-// -- ztpTemplateMap1011DevCtrl for v1.0.11. `widget bump` rewrites the suffix; never hand-edit it.
+// -- ztpTemplateMap1012DevCtrl for v1.0.12. `widget bump` rewrites the suffix; never hand-edit it.
 //
 // All the rules (nodes, edges, usage, focus, what a drop means) live in the pure
 // module widgetAssets/js/tplMap.js (window.tplMap). This controller loads the
@@ -14,7 +14,7 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("ztpTemplateMap1011DevCtrl", ztpTemplateMap1011DevCtrl)
+    .controller("ztpTemplateMap1012DevCtrl", ztpTemplateMap1012DevCtrl)
     // One directive carries the drag and drop plumbing for a box, because
     // AngularJS has no ng-dragstart/ng-drop. It only forwards to the controller.
     .directive("ztpTmDnd", function () {
@@ -86,16 +86,16 @@
       };
     });
 
-  ztpTemplateMap1011DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
+  ztpTemplateMap1012DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
 
-  function ztpTemplateMap1011DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
+  function ztpTemplateMap1012DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
     var tm = $window.tplMap;
     var PAGE = 500;
     var ADD_STEP_PLAYBOOK = "Add Step from Action to Device or Automation Profile";
 
     $scope.config = angular.extend({}, { title: "ZTPF Template Map", openInNewTab: true }, config || {});
 
-    var VERSION = "1.0.11";       // keep in step with info.json; the lint test checks this
+    var VERSION = "1.0.12";       // keep in step with info.json; the lint test checks this
     var vm = $scope.vm = {
       state: "loading",          // loading | ready | error
       error: "",
@@ -105,6 +105,7 @@
       kinds: { source: true, template: true, action: true, profile: true },
       kindList: [],              // the kind pills, in column order (set below once the order is known)
       model: null,
+      viewCols: [],                // the columns the board lays out: the saved order minus the kinds turned off
       focus: [],                   // the current selection: record ids grouped per column; within a column the chains union, across columns they narrow
       staged: [],                  // boxes toggled with Ctrl/Cmd+click while the key is held; applied to focus on keyup
       ctrlHold: false,             // a Ctrl/Cmd-click gesture is in progress (staged is live)
@@ -322,6 +323,10 @@
         if (pIdx >= 0 && aIdx >= 0 && aIdx < pIdx) vm.columns.splice(pIdx, 0, stepsCol);
         else vm.columns.splice(pIdx + 1, 0, stepsCol);
       }
+      // The board lays out only the columns the user has not turned off: an unchecked kind keeps
+      // its place in the saved order (it comes back where it was), but its column leaves the grid
+      // so the remaining columns take the room. The Steps column is not a pill; it shows while pinned.
+      vm.viewCols = vm.columns.filter(function (c) { return vm.kinds[c.kind] !== false; });
       vm.toggleSteps = function (id) {
         var next = vm.stepsFor === id ? null : id;
         vm.stepsFor = next;

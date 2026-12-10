@@ -9,7 +9,7 @@ require("../widget/view.controller.js");
 
 const ngModule = window.angular.mock.module;
 const ngInject = window.angular.mock.inject;
-const CTRL = "ztpTemplateMap1011DevCtrl";
+const CTRL = "ztpTemplateMap1012DevCtrl";
 const A = (u) => "/api/3/ztpf_automation_actions/" + u;
 const S = (u) => "/api/3/ztpf_metadata_sources/" + u;
 const T = (u) => "/api/3/ztpf_templates/" + u;
@@ -99,6 +99,22 @@ describe("ztpTemplateMap view controller", () => {
     vm.cardClick(A("a1"));
     expect(vm.focus).toEqual([]);
     expect(vm.columns.map((c) => c.items.length)).toEqual([1, 1, 1, 2]);
+  });
+
+  test("turning a kind off removes its column from the layout; re-enabling puts it back in its saved place", () => {
+    const { vm, $scope } = boot();
+    vm.kinds.template = false;
+    $scope.$digest();
+    expect(vm.viewCols.map((c) => c.kind)).toEqual(["profile", "action", "source"]);
+    expect(vm.columns.map((c) => c.kind)).toEqual(["profile", "action", "template", "source"]);   // the saved order keeps the slot
+    vm.kinds.template = true;
+    $scope.$digest();
+    expect(vm.viewCols.map((c) => c.kind)).toEqual(["profile", "action", "template", "source"]);
+    vm.kinds.source = false;
+    vm.kinds.template = false;
+    $scope.$digest();
+    vm.toggleSteps(P("p1"));
+    expect(vm.viewCols.map((c) => c.kind)).toEqual(["profile", "steps", "action"]);               // the pinned Steps column still lays out
   });
 
   test("Ctrl+click stages boxes; the board does not move until the modifier is released", () => {
