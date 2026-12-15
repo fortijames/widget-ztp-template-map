@@ -1,5 +1,5 @@
 <!-- VIEW template. No data-ng-controller on the root: the harness/SOAR wraps the widget. -->
-<script src="ztpTemplateMap-1.0.10/widgetAssets/js/tplMap.js"></script>
+<script src="ztpTemplateMap-1.0.18/widgetAssets/js/tplMap.js"></script>
 <style>
 .tpm{--tpm-bg:#14181f;--tpm-card:#1d232d;--tpm-line:#6a7d99;--tpm-text:#e6eaf0;--tpm-mute:#8b97a8;--tpm-focus:#4aa3ff;
   --tpm-source:#35c4a6;--tpm-template:#b78cff;--tpm-action:#ffb454;--tpm-profile:#5fa8ff;
@@ -47,7 +47,7 @@
 /* while a card is open the others step back a little, so the open one is easy to find */
 .tpm-has-sel .tpm-box:not(.sel):not(.focus):not(.target):not(.over):not(.refuse){opacity:.72}
 .tpm-has-sel .tpm-box:not(.sel):not(.focus):not(.target):not(.over):not(.refuse):hover{opacity:1}
-.tpm-stepbox{background:var(--tpm-card);border:1px solid var(--tpm-line);border-radius:4px;padding:3px 8px;cursor:pointer;user-select:none;position:relative;min-height:0}
+.tpm-stepbox{background:var(--tpm-card);border:1px solid var(--tpm-line);border-radius:4px;padding:3px 8px;cursor:pointer;user-select:none;position:relative;flex:none}
 .tpm-stepbox:hover{background:#222a36}
 .tpm-stepbox.focus{outline:2px solid var(--tpm-focus);background:#223045}
 .tpm-stepbox.staged{outline:2px dashed var(--tpm-focus);outline-offset:1px;background:#223045}
@@ -155,12 +155,12 @@
 .tpm-panel h4{margin:0 0 4px 0;font-size:14px}
 .tpm-kv{margin-top:8px}.tpm-kv b{display:block;font-size:11px;color:var(--tpm-mute);text-transform:uppercase}
 .tpm-kv pre{margin:2px 0 0;background:#10141a;border-radius:3px;padding:6px;overflow:visible;white-space:pre-wrap;word-break:break-word;font-size:11px;color:var(--tpm-text)}
-.tpm-kv pre.clamp{max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent)}
+.tpm-kv pre.clamp{max-height:24em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent)}
 .tpm-pbtns{display:flex;gap:6px;align-items:flex-start}
 .tpm-x{background:none;border:0;color:var(--tpm-mute);font-size:20px;line-height:18px;cursor:pointer;padding:0 4px}
 .tpm-x:hover{color:var(--tpm-text)}
 .tpm-btn.active{border-color:var(--tpm-focus);background:#223045}
-.tpm-run{display:flex;gap:6px;align-items:baseline;padding:2px 0}
+.tpm-run{display:flex;gap:6px;align-items:baseline;padding:2px 0;flex-wrap:wrap}
 .tpm-rdev{font-weight:600;word-break:break-all}
 .tpm-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#6b778a;flex:none}
 .tpm-dot.ok{background:#3fcf7a}.tpm-dot.bad{background:#ff5c5c}.tpm-dot.run{background:#4aa3ff}
@@ -179,6 +179,36 @@
 @keyframes tpm-shimmer{to{background-position:-200% 0}}
 .tpm-rel{display:block;background:none;border:0;color:var(--tpm-focus);cursor:pointer;padding:1px 0;text-align:left}
 .tpm-empty,.tpm-state{color:var(--tpm-mute);padding:20px}
+.tpm-walknav{display:flex;align-items:center;gap:4px;margin-top:8px;flex-wrap:wrap}
+.tpm-wchip{background:none;border:1px solid var(--tpm-line);color:var(--tpm-mute);border-radius:3px;min-width:20px;height:20px;font-size:11px;cursor:pointer;padding:0 4px}
+.tpm-wchip:hover{border-color:var(--tpm-focus)}
+.tpm-wchip.on{border-color:var(--tpm-focus);color:var(--tpm-text)}
+.tpm-walkname{font-weight:600;word-break:break-word}
+.tpm-md{font-size:12px;line-height:1.45;word-break:break-word;overflow-wrap:anywhere}
+.tpm-md p{margin:2px 0}
+.tpm-md h1,.tpm-md h2,.tpm-md h3,.tpm-md h4,.tpm-md h5,.tpm-md h6{margin:6px 0 2px;font-size:12.5px}
+.tpm-md ul,.tpm-md ol{margin:2px 0;padding-left:18px}
+.tpm-md blockquote{margin:2px 0;padding-left:8px;border-left:2px solid var(--tpm-line)}
+.tpm-md hr{border:0;border-top:1px solid var(--tpm-line);margin:6px 0}
+.tpm-md.clamp{max-height:24em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent)}
+.tpm-runexp{background:none;border:0;color:var(--tpm-mute);cursor:pointer;font-size:11px;line-height:14px;padding:0 2px;flex:none}
+.tpm-runexp:hover{color:var(--tpm-text)}
+.tpm-runexp.open{color:var(--tpm-focus)}
+.tpm-runsteps{flex-basis:100%;border-top:1px solid var(--tpm-line);margin-top:2px;padding-top:4px;display:flex;flex-direction:column;gap:3px}
+.tpm-rstep{display:flex;gap:5px;align-items:baseline;min-width:0}
+.tpm-rstepn{flex:none;color:var(--tpm-mute)}
+.tpm-rsteplink{flex:1;min-width:0;background:none;border:0;color:var(--tpm-focus);cursor:pointer;padding:0;font-size:12px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tpm-rsteplink:hover{text-decoration:underline}
+/* Dock: the record's fields and the active walkthrough share the columns left of the rail (the
+   walkthrough's blocks sit top center); recent runs and the related links live in ONE rail
+   wrapper pinned to the top rows of the last column, so nothing the description or the
+   walkthrough does can push them around. */
+.tpm-p-dock .tpm-panel .tpm-field-md,.tpm-p-dock .tpm-panel .tpm-walkbox{grid-column:1/-2}
+.tpm-p-dock .tpm-panel .tpm-walkbox > .tpm-kv,.tpm-p-dock .tpm-panel .tpm-walkbox > .tpm-walknav{max-width:760px;margin-left:auto;margin-right:auto}
+.tpm-p-dock .tpm-panel .tpm-rail{grid-column:-2/-1;grid-row:2/span 12;align-self:start}
+.tpm-p-dock .tpm-panel .tpm-rel{color:var(--tpm-mute)}
+.tpm-p-dock .tpm-panel .tpm-rel:hover{color:var(--tpm-focus)}
+.tpm-p-anchored .tpm-panel .tpm-phead{cursor:move;user-select:none}
 </style>
 <div class="tpm" data-ng-class="['tpm-l-' + vm.layout, 'tpm-p-' + vm.placement, (vm.selectedNode() || vm.historyOpen || vm.infoOpen) ? 'tpm-has-panel' : '', vm.selectedNode() ? 'tpm-has-sel' : '', vm.stepsFor ? 'tpm-steps-open' : '']" data-testid="tpm-root">
   <div class="tpm-head">
@@ -225,11 +255,11 @@
   <div class="tpm-notice error" data-ng-repeat="e in vm.progress.errors" data-testid="tpm-error">{{ e }}</div>
 
   <div class="tpm-main" data-ng-if="vm.state === 'ready'" data-testid="tpm-main">
-    <div class="tpm-board" data-testid="tpm-board">
+    <div class="tpm-board" data-ng-style="{ 'grid-template-columns': 'repeat(' + (vm.viewCols.length || 1) + ', minmax(' + (vm.viewCols.length >= 5 ? 120 : 150) + 'px, 1fr))' }" data-testid="tpm-board">
       <svg class="tpm-svg" data-testid="tpm-links">
         <path class="tpm-line" data-ng-repeat="l in vm.lines track by l.key" data-ng-class="{hot: l.hot, dim: l.dim}" data-ng-attr-d="{{ vm.curve(l) }}"></path>
       </svg>
-      <div class="tpm-col" data-ng-repeat="col in vm.columns track by col.kind" data-testid="tpm-col-{{ col.kind }}">
+      <div class="tpm-col" data-ng-repeat="col in vm.viewCols track by col.kind" data-testid="tpm-col-{{ col.kind }}">
         <div class="tpm-colhead" data-ztp-tm-col-dnd="col.kind" data-ztp-tm-on-col-drop="vm.dropCol($from, $to)" title="{{ col.kind === 'steps' ? 'Always next to Profiles, on the side facing Actions' : 'Drag to move this column' }}" data-testid="tpm-colhead-{{ col.kind }}">
           <span class="tpm-grip" data-ng-if="col.kind !== 'steps'" aria-hidden="true">&#8942;&#8942;</span>{{ col.label }}<span data-ng-if="!vm.isLoading(col.kind)"> ({{ col.items.length }})</span><span class="tpm-spin" data-ng-if="vm.isLoading(col.kind)" data-testid="tpm-col-spin-{{ col.kind }}"></span>
           <button type="button" class="tpm-colbtn tpm-colclear" data-ng-if="vm.colSelected(col.kind)" data-ng-click="vm.clearCol(col.kind)" title="Clear this column's selection" aria-label="Clear the {{ col.label }} column selection" data-testid="tpm-col-clear-{{ col.kind }}">&#10005;</button>
@@ -329,7 +359,7 @@
 
     <div class="tpm-overlay" data-ng-if="vm.selectedNode() || vm.historyOpen || vm.infoOpen">
       <div class="tpm-panel" data-ng-if="vm.selectedNode()" data-ng-style="vm.panelStyle()" data-testid="tpm-detail">
-        <div class="tpm-phead">
+        <div class="tpm-phead" data-ng-mousedown="vm.pressPanel($event)" data-ng-attr-title="{{ vm.placement === 'anchored' ? 'Drag to move this panel' : '' }}" data-testid="tpm-detail-head">
           <div>
             <h4 data-testid="tpm-detail-name">{{ vm.selectedNode().name }}</h4>
             <div class="tpm-sub">{{ vm.kindLabel(vm.selectedNode().kind) }}<span data-ng-if="vm.selectedNode().subtitle"> &middot; {{ vm.selectedNode().subtitle }}</span></div>
@@ -339,38 +369,81 @@
             <button type="button" class="tpm-x" data-ng-click="vm.closeDetail()" aria-label="Close" data-testid="tpm-detail-close">&times;</button>
           </div>
         </div>
-        <div class="tpm-kv" data-ng-if="vm.selectedNode().kind !== 'profile' && vm.selectedNode().kind !== 'step'" data-testid="tpm-usage">
+        <div class="tpm-kv" data-ng-if="vm.detailOf(vm.selectedNode().id).state === 'loading' && !(vm.walk && vm.walk.profileId === vm.selectedNode().id)" data-testid="tpm-detail-loading"><span class="tpm-spin"></span> Loading details...</div>
+        <div class="tpm-kv" data-ng-if="vm.detailOf(vm.selectedNode().id).state === 'error' && !(vm.walk && vm.walk.profileId === vm.selectedNode().id)" data-testid="tpm-detail-error">Could not load the details.</div>
+        <div class="tpm-kv" data-ng-class="{'tpm-field-md': f.md}" data-ng-repeat="f in vm.detailOf(vm.selectedNode().id).fields" data-ng-if="!(vm.walk && vm.walk.profileId === vm.selectedNode().id)" data-testid="tpm-field">
+          <b>{{ f.label }}</b>
+          <div class="tpm-md" data-ng-if="f.md" data-ng-class="{clamp: vm.isLong(f.value) && !vm.isExpanded(vm.selectedNode().id, f.key)}" data-ng-bind-html="vm.mdHtml(f.value)"></div>
+          <button type="button" class="tpm-more" data-ng-if="f.md && vm.isLong(f.value)" data-ng-click="vm.toggle(vm.selectedNode().id, f.key)" data-testid="tpm-more-md">{{ vm.isExpanded(vm.selectedNode().id, f.key) ? 'Show less' : 'Show all' }}</button>
+          <pre data-ng-if="f.long && !f.md" data-ng-class="{clamp: vm.isLong(f.value) && !vm.isExpanded(vm.selectedNode().id, f.key)}">{{ f.value }}</pre>
+          <button type="button" class="tpm-more" data-ng-if="f.long && !f.md && vm.isLong(f.value)" data-ng-click="vm.toggle(vm.selectedNode().id, f.key)" data-testid="tpm-more">{{ vm.isExpanded(vm.selectedNode().id, f.key) ? 'Show less' : 'Show all' }}</button>
+          <span data-ng-if="!f.long">{{ f.value }}</span>
+        </div>
+        <div class="tpm-kv" data-ng-if="vm.selectedNode().kind === 'profile' && !vm.walk && vm.walkCount(vm.selectedNode().id)" data-testid="tpm-walk-offer">
+          <button type="button" class="tpm-btn" data-ng-click="vm.walkStart(vm.selectedNode().id)" data-testid="tpm-walk-btn">Walk through {{ vm.walkCount(vm.selectedNode().id) }} step{{ vm.walkCount(vm.selectedNode().id) === 1 ? '' : 's' }}</button>
+          <div class="tpm-sub">Step through this profile one step at a time; the board follows each step's action, templates and data sources.</div>
+        </div>
+        <div class="tpm-walkbox" data-ng-if="vm.walk && vm.walk.profileId === vm.selectedNode().id" data-testid="tpm-walk">
+          <div class="tpm-kv">
+            <b>Step {{ vm.walk.idx + 1 }} of {{ vm.walk.steps.length }}</b>
+            <div class="tpm-walkname" data-testid="tpm-walk-name">{{ vm.walkStep().name }}</div>
+          </div>
+          <div class="tpm-kv" data-testid="tpm-walk-action">
+            <b>Action</b>
+            <span data-ng-if="vm.walkAction()">{{ vm.walkAction().name }}<span class="tpm-sub" data-ng-if="vm.walkAction().subtitle"> &middot; {{ vm.walkAction().subtitle }}</span></span>
+            <span class="tpm-sub" data-ng-if="!vm.walkAction()">This step names no action.</span>
+            <button type="button" class="tpm-more" data-ng-if="vm.walkAction()" data-ng-click="vm.walkOpenAction()" data-testid="tpm-walk-action-details">Details</button>
+          </div>
+          <div class="tpm-kv" data-ng-if="vm.walkStep() && vm.detailOf(vm.walkStep().id).state === 'loading'" data-testid="tpm-walk-loading"><span class="tpm-spin"></span> Loading the step's details...</div>
+          <div class="tpm-kv" data-ng-repeat="f in vm.walkFields()" data-testid="tpm-walk-field">
+            <b>{{ f.label }}</b>
+            <pre data-ng-if="f.long" data-ng-class="{clamp: vm.isLong(f.value) && !vm.isExpanded(vm.walkStep().id, f.key)}">{{ f.value }}</pre>
+            <button type="button" class="tpm-more" data-ng-if="f.long && vm.isLong(f.value)" data-ng-click="vm.toggle(vm.walkStep().id, f.key)" data-testid="tpm-walk-more">{{ vm.isExpanded(vm.walkStep().id, f.key) ? 'Show less' : 'Show all' }}</button>
+            <span data-ng-if="!f.long">{{ f.value }}</span>
+          </div>
+          <div class="tpm-walknav" data-testid="tpm-walk-nav">
+            <button type="button" class="tpm-btn" data-ng-click="vm.walkGo(-1)" aria-label="Previous step" data-testid="tpm-walk-prev">&lsaquo; Prev</button>
+            <button type="button" class="tpm-wchip" data-ng-repeat="s in vm.walk.steps track by s.id" data-ng-class="{on: $index === vm.walk.idx}" data-ng-click="vm.walkTo($index)" title="{{ s.name }}">{{ $index + 1 }}</button>
+            <button type="button" class="tpm-btn" data-ng-click="vm.walkGo(1)" aria-label="Next step" data-testid="tpm-walk-next">Next &rsaquo;</button>
+            <button type="button" class="tpm-more" data-ng-click="vm.walkStop()" data-testid="tpm-walk-exit">Exit walkthrough</button>
+          </div>
+        </div>
+        <div class="tpm-kv tpm-usage" data-ng-if="vm.selectedNode().kind !== 'profile' && vm.selectedNode().kind !== 'step'" data-testid="tpm-usage">
           <b>Usage</b>
           <span data-ng-if="vm.isLoading('action') || vm.isLoading('usage')">Counting...</span>
           Used by {{ vm.selectedNode().uses.count }} device step{{ vm.selectedNode().uses.count === 1 ? '' : 's' }}<br />
           First used {{ vm.fmt(vm.selectedNode().uses.first) }}<br />
           Last used {{ vm.fmt(vm.selectedNode().uses.last) }}
         </div>
-        <div class="tpm-kv" data-ng-if="vm.selectedNode().kind === 'action' || vm.selectedNode().kind === 'profile'" data-testid="tpm-runs">
+        <div class="tpm-rail">
+        <div class="tpm-kv tpm-runs" data-ng-if="vm.selectedNode().kind === 'action' || vm.selectedNode().kind === 'profile'" data-testid="tpm-runs">
           <b>Recent runs</b>
           <span class="tpm-sub" data-ng-if="vm.isLoading('runs')"><span class="tpm-spin"></span> Loading run history...</span>
           <span class="tpm-sub" data-ng-if="!vm.isLoading('runs') && !vm.hasRuns(vm.selectedNode())" data-testid="tpm-runs-none">{{ vm.selectedNode().kind === 'profile' ? 'No run matched this profile\'s step list.' : 'No device has run this action.' }}</span>
           <div class="tpm-run" data-ng-repeat="r in vm.runsShown(vm.selectedNode())" data-testid="tpm-run">
+            <button type="button" class="tpm-runexp" data-ng-class="{open: vm.runOpenOf(r)}" data-ng-click="vm.toggleRun(r)" title="Show this run's steps and their output" aria-label="Expand this run" data-testid="tpm-run-exp">&#9656;</button>
             <i class="tpm-dot {{ vm.statusClass(r.status) }}" title="{{ r.status }}"></i>
             <span class="tpm-rdev">{{ r.device }}</span><span class="tpm-tilde" data-ng-if="r.probable" title="Probable: this run's steps match the start of this profile's steps, which have changed since" data-testid="tpm-run-probable">~</span>
             <span class="tpm-sub">{{ r.status }} &middot; {{ vm.fmt(r.time) }}</span>
+            <div class="tpm-runsteps" data-ng-if="vm.runOpenOf(r)" data-testid="tpm-run-steps">
+              <span class="tpm-sub" data-ng-if="vm.runState(r) === 'loading'"><span class="tpm-spin"></span> Loading this run's steps...</span>
+              <span class="tpm-sub" data-ng-if="vm.runState(r) === 'error'">Could not load this run's steps.</span>
+              <div class="tpm-rstep" data-ng-repeat="s in vm.runStepList(r)" data-testid="tpm-run-step">
+                <i class="tpm-dot {{ vm.statusClass(vm.pick(s.status)) }}" title="{{ vm.pick(s.status) }}"></i>
+                <b class="tpm-rstepn">{{ s.stepNumber }}.</b>
+                <button type="button" class="tpm-rsteplink" data-ng-click="vm.openRunStep(s); $event.stopPropagation()" title="{{ s.name }}" data-testid="tpm-run-step-link">{{ s.name || '(unnamed)' }}</button>
+              </div>
+            </div>
           </div>
           <button type="button" class="tpm-more" data-ng-if="vm.selectedNode().runs.runCount > 8" data-ng-click="vm.toggleRuns(vm.selectedNode())" data-testid="tpm-runs-more">{{ vm.runsAll[vm.selectedNode().id] ? 'Show fewer' : 'Show all ' + vm.selectedNode().runs.runCount }}</button>
           <div class="tpm-sub" data-ng-if="vm.selectedNode().kind === 'profile' && !vm.isLoading('runs')" data-testid="tpm-runs-note">Matched by step list: {{ vm.model.runTotals.attributed }} of {{ vm.model.runTotals.runs }} device runs could be tied to a profile<span data-ng-if="vm.model.runTotals.probable"> ({{ vm.model.runTotals.probable }} of them probable, marked ~: the profile has changed since)</span>.</div>
           <div class="tpm-sub" data-ng-if="vm.runsTruncated" data-testid="tpm-runs-truncated">Only the newest run records were read.</div>
         </div>
-        <div class="tpm-kv" data-ng-if="vm.detailOf(vm.selectedNode().id).state === 'loading'" data-testid="tpm-detail-loading"><span class="tpm-spin"></span> Loading details...</div>
-        <div class="tpm-kv" data-ng-if="vm.detailOf(vm.selectedNode().id).state === 'error'" data-testid="tpm-detail-error">Could not load the details.</div>
-        <div class="tpm-kv" data-ng-repeat="f in vm.detailOf(vm.selectedNode().id).fields" data-testid="tpm-field">
-          <b>{{ f.label }}</b>
-          <pre data-ng-if="f.long" data-ng-class="{clamp: vm.isLong(f.value) && !vm.isExpanded(vm.selectedNode().id, f.key)}">{{ f.value }}</pre>
-          <button type="button" class="tpm-more" data-ng-if="f.long && vm.isLong(f.value)" data-ng-click="vm.toggle(vm.selectedNode().id, f.key)" data-testid="tpm-more">{{ vm.isExpanded(vm.selectedNode().id, f.key) ? 'Show less' : 'Show all' }}</button>
-          <span data-ng-if="!f.long">{{ f.value }}</span>
-        </div>
-        <div class="tpm-kv">
+        <div class="tpm-kv tpm-related">
           <b>Related</b>
           <button type="button" class="tpm-rel" data-ng-repeat="o in vm.related(vm.selectedNode().id)" data-ng-click="vm.focusOn(o.id)" data-testid="tpm-related">{{ vm.kindLabel(o.kind) }}: {{ o.name }}</button>
           <span class="tpm-sub" data-ng-if="!vm.related(vm.selectedNode().id).length">Nothing related.</span>
+        </div>
         </div>
       </div>
 

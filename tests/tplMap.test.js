@@ -612,3 +612,46 @@ describe("tplMap steps", () => {
     expect(v[STEP]).toBe(true);
   });
 });
+
+describe("markdown rendering (safe subset)", () => {
+  test("everything is escaped first, so source text can never inject markup", () => {
+    expect(tm.md("<img src=x onerror=alert(1)>")).not.toContain("<img");
+    expect(tm.md("<img src=x onerror=alert(1)>")).toContain("&lt;img");
+    expect(tm.md('say "hi" & <b>no</b>')).toContain("&quot;hi&quot; &amp; &lt;b&gt;no&lt;/b&gt;");
+    expect(tm.md("")).toBe("");
+    expect(tm.md(null)).toBe("");
+  });
+  test("headings, paragraphs and rules", () => {
+    expect(tm.md("# Title")).toContain("<h1>Title</h1>");
+    expect(tm.md("### Script Details")).toContain("<h3>Script Details</h3>");
+    expect(tm.md("a\n\nb")).toContain("<p>a</p><p>b</p>");
+    expect(tm.md("a\nb")).toContain("<p>a<br/>b</p>");                 // soft break inside a paragraph
+    expect(tm.md("---")).toContain("<hr/>");
+  });
+  test("bold, italics, inline code and links", () => {
+    expect(tm.md("this is **bold** and _soft_")).toContain("<b>bold</b>");
+    expect(tm.md("this is **bold** and _soft_")).toContain("<i>soft</i>");
+    expect(tm.md("run `go()` now")).toContain("<code>go()</code>");
+    expect(tm.md("see [runbook](https://x.example/rb) here"))
+      .toContain('<a href="https://x.example/rb" target="_blank" rel="noopener">runbook</a>');
+    expect(tm.md("**a *b* c**")).toContain("<b>a <i>b</i> c</b>");     // nested
+    expect(tm.md("a * b alone")).toBe("<p>a * b alone</p>");           // a lone asterisk stays
+  });
+  test("lists, blockquotes and fenced code", () => {
+    expect(tm.md("- one\n- two")).toContain("<ul><li>one</li><li>two</li></ul>");
+    expect(tm.md("1. one\n2. two")).toContain("<ol><li>one</li><li>two</li></ol>");
+    expect(tm.md("- a\n\n1. b")).toContain("</ul><ol><li>b</li></ol>");   // the lists do not merge
+    expect(tm.md("> careful")).toContain("<blockquote><p>careful</p></blockquote>");
+    expect(tm.md("```\n<b>raw</b>\n```")).toContain("<pre><code>&lt;b&gt;raw&lt;/b&gt;</code></pre>");
+    expect(tm.md("code and ```\nraw *stays*\n``` done"))
+      .toContain("<p>code and </p><pre><code>raw *stays*</code></pre><p> done</p>");
+  });
+  test("the markdown fields are flagged: a profile's description, markdown outputs", () => {
+    const f = (kind, rec) => tm.fieldsFor(kind, rec);
+    expect(f("profile", { description: "# x" }).find((x) => x.key === "description").md).toBe(true);
+    expect(f("template", { exampleOutputTextMarkdown: "x" }).find((x) => x.key === "exampleOutputTextMarkdown").md).toBe(true);
+    expect(f("action", { outputTemplateMarkdown: "x" }).find((x) => x.key === "outputTemplateMarkdown").md).toBe(true);
+    expect(f("profile", { description: "# x" }).find((x) => x.key === "description").long).toBe(true);
+    expect(f("action", { script: "go" }).find((x) => x.key === "script").md).toBe(false);   // code stays plain
+  });
+});

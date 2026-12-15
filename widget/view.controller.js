@@ -4,7 +4,7 @@
    Copyright end */
 "use strict";
 // VIEW controller. The harness/SOAR resolves the name as `<name><numericVersion>DevCtrl`
-// -- ztpTemplateMap1010DevCtrl for v1.0.10. `widget bump` rewrites the suffix; never hand-edit it.
+// -- ztpTemplateMap1018DevCtrl for v1.0.18. `widget bump` rewrites the suffix; never hand-edit it.
 //
 // All the rules (nodes, edges, usage, focus, what a drop means) live in the pure
 // module widgetAssets/js/tplMap.js (window.tplMap). This controller loads the
@@ -14,7 +14,7 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("ztpTemplateMap1010DevCtrl", ztpTemplateMap1010DevCtrl)
+    .controller("ztpTemplateMap1018DevCtrl", ztpTemplateMap1018DevCtrl)
     // One directive carries the drag and drop plumbing for a box, because
     // AngularJS has no ng-dragstart/ng-drop. It only forwards to the controller.
     .directive("ztpTmDnd", function () {
@@ -86,16 +86,16 @@
       };
     });
 
-  ztpTemplateMap1010DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state"];
+  ztpTemplateMap1018DevCtrl.$inject = ["$scope", "config", "$http", "$window", "$timeout", "$q", "$state", "$sce"];
 
-  function ztpTemplateMap1010DevCtrl($scope, config, $http, $window, $timeout, $q, $state) {
+  function ztpTemplateMap1018DevCtrl($scope, config, $http, $window, $timeout, $q, $state, $sce) {
     var tm = $window.tplMap;
     var PAGE = 500;
     var ADD_STEP_PLAYBOOK = "Add Step from Action to Device or Automation Profile";
 
     $scope.config = angular.extend({}, { title: "ZTPF Template Map", openInNewTab: true }, config || {});
 
-    var VERSION = "1.0.10";       // keep in step with info.json; the lint test checks this
+    var VERSION = "1.0.18";       // keep in step with info.json; the lint test checks this
     var vm = $scope.vm = {
       state: "loading",          // loading | ready | error
       error: "",
@@ -105,8 +105,8 @@
       kinds: { source: true, template: true, action: true, profile: true },
       kindList: [],              // the kind pills, in column order (set below once the order is known)
       model: null,
+      viewCols: [],                // the columns the board lays out: the saved order minus the kinds turned off
       focus: [],                   // the current selection: record ids grouped per column; within a column the chains union, across columns they narrow
-      focusUnion: false,           // the selection is showing as one flat UNION (a Ctrl/Cmd-staged multi-column pick); a plain click on a card of a new kind switches to the per-column drill
       staged: [],                  // boxes toggled with Ctrl/Cmd+click while the key is held; applied to focus on keyup
       ctrlHold: false,             // a Ctrl/Cmd-click gesture is in progress (staged is live)
       stepsFor: null,              // profileId whose steps are shown in the pinned Steps column (null: no steps shown)
@@ -122,6 +122,8 @@
       visible: {},
       runsTruncated: false,
       historyOpen: false,
+      walk: null,                // the active profile walkthrough: {profileId, idx, steps:[node]}
+      walkPrev: null,            // the board state to restore when the walkthrough exits: {focus, stepsFor}
     };
 
     // ---- load -----------------------------------------------------------------
@@ -212,6 +214,7 @@
       // them first made the board shrink to a partial set and regrow, which rebuilt every box
       // (flicker, scroll position lost, a drag in progress dropped).
       vm.detail = {};
+      vm.runOpen = {}; vm.runData = {};         // expanded runs die with the reload
       vm.state = "ready";
       vm.error = "";
       vm.progress = { loading: {}, done: 0, total: DATASETS.length, errors: [] };
@@ -289,10 +292,10 @@
     // ---- view state -----------------------------------------------------------
     function refresh() {
       if (!vm.model) return;
-      vm.visible = tm.visibleIds(vm.model, { focus: vm.focus, text: vm.text, kinds: vm.kinds, levels: !vm.focusUnion });
+      vm.visible = tm.visibleIds(vm.model, { focus: vm.focus, text: vm.text, kinds: vm.kinds, levels: true });
       var hiddenByText = 0;
       if (vm.focus.length && (vm.text || "").trim()) {
-        var wide = tm.visibleIds(vm.model, { focus: vm.focus, kinds: vm.kinds, levels: !vm.focusUnion });
+        var wide = tm.visibleIds(vm.model, { focus: vm.focus, kinds: vm.kinds, levels: true });
         Object.keys(wide).forEach(function (id) { if (!vm.visible[id]) hiddenByText++; });
       }
       vm.hiddenByFilter = hiddenByText;
@@ -322,6 +325,17 @@
         vm.columns.forEach(function (c, i) { if (c.kind === "profile") pIdx = i; if (c.kind === "action") aIdx = i; });
         if (pIdx >= 0 && aIdx >= 0 && aIdx < pIdx) vm.columns.splice(pIdx, 0, stepsCol);
         else vm.columns.splice(pIdx + 1, 0, stepsCol);
+      }
+      // The board lays out only the columns the user has not turned off: an unchecked kind keeps
+      // its place in the saved order (it comes back where it was), but its column leaves the grid
+      // so the remaining columns take the room. The Steps column is not a pill; it shows while pinned.
+      vm.viewCols = vm.columns.filter(function (c) { return vm.kinds[c.kind] !== false; });
+      // The walkthrough rides along a reload: re-read its steps from the new model, and end it
+      // quietly when its profile (or every one of its steps) is gone.
+      if (vm.walk) {
+        vm.walk.steps = profileSteps(vm.walk.profileId);
+        if (!vm.walk.steps.length) { vm.walk = null; vm.walkPrev = null; }
+        else if (vm.walk.idx >= vm.walk.steps.length) vm.walk.idx = 0;
       }
       vm.toggleSteps = function (id) {
         var next = vm.stepsFor === id ? null : id;
@@ -377,7 +391,7 @@
       // the chain's own links (action-template, template-source, step-action) at .32 opacity,
       // which read as "missing relationships" on the board. With no focus, only the hovered /
       // selected record's own lines light up.
-      var chain = vm.focus.length ? tm.focusSet(vm.model, vm.focus, vm.focusUnion ? undefined : "levels") : null;
+      var chain = vm.focus.length ? tm.focusSet(vm.model, vm.focus, "levels") : null;
       function isHot(a, b) {
         if (chain) return !!(chain[a] && chain[b]);
         return hasEmphasis && (emphasis[a] || emphasis[b]);
@@ -548,15 +562,67 @@
     };
     vm.setHover = function (id) { vm.hover = id; drawLines(); };
     vm.select = function (id, ev) {
+      if (vm.walk) vm.walkStop();               // opening another record (or re-clicking this one) ends the walkthrough
       vm.selected = (vm.selected === id) ? null : id;
-      if (vm.selected) { vm.historyOpen = false; vm.infoOpen = false; placeNear(ev); loadDetail(vm.selected); }
+      if (vm.selected) { vm.historyOpen = false; vm.infoOpen = false; placeNear(ev && ev.currentTarget); loadDetail(vm.selected); }
       drawLines();
-    };
+    }
+    // Re-anchor the open panel to a record's card. The walkthrough re-lays out the board under the
+    // open panel, so the popover has to follow its profile card to its new place, unless the
+    // analyst has dragged the panel somewhere of their own; then it stays put.
+    function placeNearId(id) {
+      if (vm.panelMoved || vm.placement !== "anchored" || !id) return;
+      var board = $window.document.querySelector("[data-testid='tpm-board']");
+      if (!board) return;
+      var els = board.querySelectorAll("[data-node-id]");
+      for (var i = 0; i < els.length; i++) {
+        if (els[i].getAttribute("data-node-id") === id) { placeNear(els[i]); return; }
+      }
+    }
+    // The anchored popover can be dragged out of the way by its header. The drag ends with a click,
+    // so the click-away close is suppressed while it lasts; and once the analyst has placed the
+    // panel, the automatic re-anchoring leaves it there until the panel closes.
+    vm.panelMoved = false;
+    vm.draggingPanel = false;
+    var panelDragEnd = null;
+    vm.pressPanel = function (e) {
+      if (vm.placement !== "anchored" || !vm.selected || e.button !== 0) return;
+      if (e.target && e.target.closest && e.target.closest("button, a, input, select, textarea")) return;
+      var panelEl = e.currentTarget && e.currentTarget.closest ? e.currentTarget.closest(".tpm-panel") : null;
+      var root = $window.document.querySelector(".tpm");
+      if (!panelEl || !root) return;
+      var rr = root.getBoundingClientRect(), pr = panelEl.getBoundingClientRect();
+      var startX = e.clientX, startY = e.clientY;
+      var baseLeft = pr.left - rr.left, baseTop = pr.top - rr.top;
+      var maxH = vm.anchor && vm.anchor.maxH ? vm.anchor.maxH : Math.max(200, Math.round(rr.height - baseTop - 4));
+      var moved = false;
+      function onMove(ev) {
+        var left = Math.max(4, Math.min(baseLeft + ev.clientX - startX, Math.max(4, rr.width - PANEL_W - 4)));
+        var top = Math.max(0, Math.min(baseTop + ev.clientY - startY, Math.max(0, rr.height - 60)));
+        if (!moved && Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY) > 4) moved = true;
+        $scope.$apply(function () {
+          vm.anchor = { left: Math.round(left), top: Math.round(top), maxH: maxH };
+          if (moved) { vm.panelMoved = true; vm.draggingPanel = true; }
+        });
+      }
+      function onUp() {
+        if (panelDragEnd) panelDragEnd();
+        if (moved) $timeout(function () { vm.draggingPanel = false; }, 0);   // let the drag's closing click pass first
+      }
+      panelDragEnd = function () {
+        $window.document.removeEventListener("mousemove", onMove);
+        $window.document.removeEventListener("mouseup", onUp);
+        panelDragEnd = null;
+      };
+      $window.document.addEventListener("mousemove", onMove);
+      $window.document.addEventListener("mouseup", onUp);
+      e.preventDefault();                       // the header is a handle, not selectable text
+    };;
     // Anchored popover: open beside the clicked card, on whichever side has room, kept inside the widget.
     var PANEL_W = 380, PANEL_GAP = 12, PANEL_H = 460, PANEL_MIN_H = 360;
-    function placeNear(ev) {
+    function placeNear(card) {
+      vm.panelMoved = false;                    // a fresh open re-anchors: a previous drag no longer applies
       vm.anchor = null;
-      var card = ev && ev.currentTarget;
       var root = card && card.closest && card.closest(".tpm");
       if (!root || !card.getBoundingClientRect) return;
       var c = root.getBoundingClientRect(), r = card.getBoundingClientRect();
@@ -576,7 +642,7 @@
       return vm.placement === "anchored" && vm.anchor
         ? { left: vm.anchor.left + "px", top: vm.anchor.top + "px", right: "auto", maxHeight: vm.anchor.maxH + "px" } : {};
     };
-    vm.closeDetail = function () { vm.selected = null; drawLines(); };
+    vm.closeDetail = function () { if (vm.walk) vm.walkStop(); vm.selected = null; vm.panelMoved = false; drawLines(); };
     // Info: what the cards' words, colours and bars mean. The thresholds come from the model, so the text cannot drift.
     vm.infoOpen = false;
     vm.thresholds = { fresh: tm.FRESH_DAYS, warm: tm.WARM_DAYS, strip: tm.STRIP_LEN, weeks: tm.WEEKS };
@@ -612,15 +678,16 @@
     $window.addEventListener("blur", onBlur);
     // A popover closes when you click away from it (a click on a card still selects that card).
     function onAway(e) {
-      if (vm.placement !== "anchored" || (!vm.selected && !vm.historyOpen && !vm.infoOpen) || vm.pending) return;
+      if (vm.placement !== "anchored" || (!vm.selected && !vm.historyOpen && !vm.infoOpen) || vm.pending || vm.draggingPanel) return;
       var t = e.target;
       if (!t || !t.closest || t.closest(".tpm-panel") || t.closest(".tpm-box") || t.closest(".tpm-head")) return;
       if (!t.closest(".tpm")) return;                       // only clicks inside this widget
-      $scope.$apply(function () { vm.selected = null; vm.historyOpen = false; vm.infoOpen = false; });
+      $scope.$apply(function () { if (vm.walk) vm.walkStop(); vm.selected = null; vm.historyOpen = false; vm.infoOpen = false; });
       drawLines();
     }
     $window.document.addEventListener("click", onAway);
     $scope.$on("$destroy", function () {
+      if (panelDragEnd) panelDragEnd();
       $window.document.removeEventListener("keydown", onKey);
       $window.document.removeEventListener("keyup", onKeyUp);
       $window.removeEventListener("blur", onBlur);
@@ -640,18 +707,102 @@
       });
     }
     vm.detailOf = function (id) { return vm.detail[id] || { state: "loading", fields: [] }; };
-    vm.isLong = function (v) { return typeof v === "string" && (v.split("\n").length > 8 || v.length > 600); };
+    vm.isLong = function (v) { return typeof v === "string" && (v.split("\n").length > 30 || v.length > 3000); };
     vm.toggle = function (id, key) { vm.expanded[id + "|" + key] = !vm.expanded[id + "|" + key]; };
     vm.isExpanded = function (id, key) { return !!vm.expanded[id + "|" + key]; };
-    // The board is selected per COLUMN. Within one column the selected records' chains UNION
-    // (Ctrl/Cmd+click stages several; a plain click on an unselected card of a column that
-    // already has a selection joins it), and across columns the unions INTERSECT: drilling from
-    // the selected profiles into one action narrows the board to what they share, so the action's
-    // OTHER profiles never leak in. Clicking a selected card de-selects just that card, one at a
-    // time; a column header's Clear button drops that column's whole selection. Every column's
-    // selection dropped means the full board again, and an open Steps column collapses with it.
+    // Markdown fields (a profile's description, the markdown output fields) render as HTML.
+    // The renderer HTML-escapes everything before applying its markdown subset, so the record's
+    // text can never inject markup; trustAsHtml is then just the binding formality.
+    vm.mdHtml = function (v) { return $sce.trustAsHtml(tm.md(typeof v === "string" ? v : "")); };
+    // ---- profile walkthrough ------------------------------------------------------------------
+    // A profile's info box can walk its steps one at a time. Each step shows its details (the
+    // action it runs, the trigger key, the arguments -- fetched on demand like any detail card)
+    // and narrows the board to that step's chain; the Steps column pins beside the profile so
+    // the current step renders as a box between its profile and its action. Leaving the
+    // walkthrough (Exit, closing the panel, Esc, opening another record) puts the board back
+    // the way the analyst had it -- unless they clicked around mid-walk, which is theirs to keep.
+    function profileSteps(pid) {
+      if (!vm.model || !pid) return [];
+      return (vm.model.steps || [])
+        .map(function (id) { return vm.model.nodes[id]; })
+        .filter(function (n) { return n && n.profileId === pid; })
+        .sort(function (a, b) { return (a.sequence || 0) - (b.sequence || 0) || a.name.localeCompare(b.name); });
+    }
+    vm.walkCount = function (pid) { return profileSteps(pid).length; };
+    vm.walkStep = function () { return vm.walk ? (vm.walk.steps[vm.walk.idx] || null) : null; };
+    vm.walkAction = function () {
+      var st = vm.walkStep();
+      return st && st.actionId && vm.model ? vm.model.nodes[st.actionId] : null;
+    };
+    vm.walkFields = function () {
+      var st = vm.walkStep();
+      if (!st) return [];
+      return vm.detailOf(st.id).fields.filter(function (f) { return f.key === "triggerKey" || f.key === "stepARGS"; });
+    };
+    function walkApply() {
+      var st = vm.walkStep();
+      if (!st) return;
+      vm.focus = asArray([st.id]);              // the board narrows to the step's chain
+      if (vm.stepsFor !== vm.walk.profileId) vm.stepsFor = vm.walk.profileId;   // pin the Steps column
+      refresh();
+      loadDetail(st.id);                        // the step's own record: trigger key, arguments
+      $timeout(function () { placeNearId(vm.selected); }, 0);   // keep the panel on its profile card
+    }
+    vm.walkStart = function (pid) {
+      var steps = profileSteps(pid);
+      if (!steps.length) return;
+      if (!vm.walk || vm.walk.profileId !== pid) {
+        vm.walkPrev = { focus: vm.focus.slice(), stepsFor: vm.stepsFor };
+        vm.walk = { profileId: pid, idx: 0, steps: steps };
+      }
+      walkApply();
+    };
+    vm.walkGo = function (delta) {
+      if (!vm.walk || !vm.walk.steps.length) return;
+      vm.walk.idx = (vm.walk.idx + delta + vm.walk.steps.length) % vm.walk.steps.length;
+      walkApply();
+    };
+    vm.walkTo = function (i) {
+      if (!vm.walk || i < 0 || i >= vm.walk.steps.length) return;
+      vm.walk.idx = i;
+      walkApply();
+    };
+    // Hop from the walked step to its action's own info box: the walkthrough ends (the board is
+    // restored first) and the panel swaps to the action, anchored on the action's board card.
+    vm.walkOpenAction = function () {
+      var a = vm.walkAction();
+      if (!a) return;
+      var aid = a.id;
+      vm.walkStop();
+      vm.selected = aid;
+      vm.panelMoved = false;                  // a fresh panel for the action: anchor it on its card
+      loadDetail(aid);
+      drawLines();
+      $timeout(function () { placeNearId(aid); }, 0);
+    };
+    vm.walkStop = function () {
+      if (!vm.walk) return;
+      var prev = vm.walkPrev, last = vm.walkStep();
+      var untouched = !!(last && vm.focus.length === 1 && vm.focus[0] === last.id);
+      vm.walk = null; vm.walkPrev = null;
+      if (prev && untouched) {
+        vm.focus = asArray(prev.focus).filter(function (f) { return vm.model && vm.model.nodes[f]; });
+        vm.stepsFor = prev.stepsFor;
+        refresh();
+        if (vm.stepsFor && !vm.visible[vm.stepsFor]) { vm.stepsFor = null; refresh(); }   // its profile left the board
+      }
+    };
+    // The board is selected per COLUMN, and staging (Ctrl/Cmd+click) follows the same model as a
+    // plain click: within one column the selected records' chains UNION (Ctrl/Cmd+click stages
+    // several at once; a plain click on an unselected card joins the column's selection one at a
+    // time), and across columns the unions INTERSECT: drilling from the selected profiles into
+    // one action narrows the board to what they share, so the action's OTHER profiles never leak
+    // in, and staging steps alongside a focused profile narrows the board to those steps.
+    // Clicking a selected card de-selects just that card, one at a time; a column header's Clear
+    // button drops that column's whole selection. Every column's selection dropped means the full
+    // board again, and an open Steps column collapses with it.
     // A staged click never opens the detail card: that is the card's Details button (vm.select).
-    vm.focusOn = function (ids) { vm.focus = asArray(ids); vm.focusUnion = false; refresh(); };
+    vm.focusOn = function (ids) { vm.focus = asArray(ids); refresh(); };
     function asArray(ids) { return (Array.isArray(ids) ? ids : [ids]).filter(function (v, i, a) { return v && a.indexOf(v) === i; }); }
     function kindOf(id) { return (vm.model && vm.model.nodes[id]) ? vm.model.nodes[id].kind : null; }
     vm.cardClick = function (id, $event) {
@@ -666,23 +817,16 @@
       var fi = vm.focus.indexOf(id);
       if (fi >= 0) {
         vm.focus.splice(fi, 1);                     // de-select just this record; the rest of the selection stays
-        if (!vm.focus.length) {
-          vm.focusUnion = false;
-          vm.stepsFor = null;                       // nothing selected: the full board, Steps column collapsed
-        }
-      } else if (vm.focusUnion && kindOf(id) && vm.focus.some(function (f) { return kindOf(f) === kindOf(id); })) {
-        vm.focus.push(id);                          // same column as an existing selection: it joins the union
+        if (!vm.focus.length) vm.stepsFor = null;   // nothing selected: the full board, Steps column collapsed
       } else {
-        vm.focusUnion = false;                      // a new column: switch the board to the per-column drill
-        vm.focus.push(id);
+        vm.focus.push(id);                          // joins the column's selection, or drills in
       }
       refresh();
     };
-    // Releasing Ctrl/Cmd applies the staged selection as the focus (union of chains).
+    // Releasing Ctrl/Cmd applies the staged selection as the focus -- per column, like any selection.
     vm.applyStaged = function () {
       if (!vm.ctrlHold) return;
       vm.focus = asArray(vm.staged);
-      vm.focusUnion = true;
       vm.ctrlHold = false;
       refresh();
     };
@@ -697,12 +841,12 @@
       var nk = kind === "steps" ? "step" : kind;
       vm.focus = vm.focus.filter(function (f) { return kindOf(f) !== nk; });
       vm.staged = []; vm.ctrlHold = false;
-      if (!vm.focus.length) { vm.focusUnion = false; vm.stepsFor = null; }
+      if (!vm.focus.length) vm.stepsFor = null;
       refresh();
       if (vm.stepsFor && !vm.visible[vm.stepsFor]) { vm.stepsFor = null; refresh(); }   // the pinned profile is gone from the board: collapse its Steps column
     };
     vm.clearFocus = function () {
-      vm.focus = []; vm.staged = []; vm.ctrlHold = false; vm.focusUnion = false;
+      vm.focus = []; vm.staged = []; vm.ctrlHold = false;
       vm.stepsFor = null;                           // Show all also collapses an open Steps column
       refresh();
     };
@@ -719,6 +863,49 @@
     vm.runsAll = {};           // id -> true when every run is listed, not just the newest
     vm.runsShown = function (n) { return vm.runsAll[n.id] ? n.runs.list : n.runs.list.slice(0, 8); };
     vm.toggleRuns = function (n) { vm.runsAll[n.id] = !vm.runsAll[n.id]; };
+    // A run row expands into the device steps it ran, each with its captured output (the step
+    // records carry outputText / outputJSON / outputMarkdown / outputStatusMessage). The steps
+    // are fetched on first expand and cached per run group + device.
+    vm.runOpen = {};           // "<run group>|<device>" -> true when the row is expanded
+    vm.runData = {};           // "<run group>|<device>" -> {state: loading|ready|error, list: [step rows]}
+    vm.runKey = function (r) { return r.group + "|" + r.device; };
+    vm.runOpenOf = function (r) { return !!vm.runOpen[vm.runKey(r)]; };
+    vm.runState = function (r) { var d = vm.runData[vm.runKey(r)]; return d ? d.state : ""; };
+    vm.runStepList = function (r) { var d = vm.runData[vm.runKey(r)]; return (d && d.list) || []; };
+    vm.toggleRun = function (r) {
+      var k = vm.runKey(r);
+      vm.runOpen[k] = !vm.runOpen[k];
+      if (vm.runOpen[k] && !vm.runData[k]) {
+        vm.runData[k] = { state: "loading", list: [] };
+        // The runs list only aggregates; the step records are read here. The operator is "eq":
+        // the query API's equality form ( "=" is not accepted on every box).
+        $http.post("/api/query/ztpf_device_automation_steps?$limit=200", {
+          logic: "AND", limit: 200, sort: [],
+          filters: [
+            { field: "ztpfRunGroups.name", operator: "eq", value: r.group },
+            { field: "ztpfDevices.name", operator: "eq", value: r.device },
+          ],
+          __selectFields: ["name", "stepNumber", "status", "stepStartTimestamp"],
+        }).then(function (res) {
+          var rows = ((res.data || {})["hydra:member"] || []).slice()
+            .sort(function (a, b) { return (a.stepNumber || 0) - (b.stepNumber || 0); });
+          vm.runData[k] = { state: "ready", list: rows };
+        }, function () {
+          vm.runData[k] = { state: "error", list: [] };
+        });
+      }
+    };
+    vm.pick = tm.picklist;     // picklist fields come back as {itemValue: ...} from a record read
+    // A step in an expanded run links to its record page (device automation steps are a
+    // different module from the profile's steps, so this cannot reuse vm.openRecord).
+    vm.openRunStep = function (s) {
+      var uuid = ((s && s["@id"]) || "").split("/").pop();
+      if (!uuid) return;
+      var href = null;
+      try { href = $state && $state.href ? $state.href("main.modulesDetail", { module: "ztpf_device_automation_steps", id: uuid }) : null; } catch (e) { href = null; }
+      if (!href) href = "/modules/ztpf_device_automation_steps/" + encodeURIComponent(uuid);
+      $window.open(href, vm.config_newtab ? "_blank" : "_self");
+    };
     vm.hasRuns = function (n) { return !!(n && n.runs && n.runs.runCount); };
     vm.statusClass = function (st) {
       return st === "Complete" ? "ok" : st === "Fail" ? "bad" : st === "Running" ? "run" : "mute";
