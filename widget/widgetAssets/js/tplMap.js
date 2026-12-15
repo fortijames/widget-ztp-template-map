@@ -49,9 +49,9 @@
   function nonEmpty(s) { return typeof s === "string" && s.trim() !== ""; }
 
   // Every node has: id (the record IRI), kind, name, fields[] (the "important
-  // fields", each {key,label,value,long}), usage {count,first,last}, tags.
-  function field(key, label, value, long) {
-    return { key: key, label: label, value: value, long: !!long };
+  // fields", each {key,label,value,long,md}), usage {count,first,last}, tags.
+  function field(key, label, value, long, md) {
+    return { key: key, label: label, value: value, long: !!long, md: !!md };
   }
   function present(fields) {
     return fields.filter(function (f) {
@@ -89,7 +89,7 @@
       fields: present([
         field("script", "Script payload", asText(r.script), true),
         field("exampleOutputText", "Example output", asText(r.exampleOutputText), true),
-        field("exampleOutputTextMarkdown", "Example output (markdown)", asText(r.exampleOutputTextMarkdown), true),
+        field("exampleOutputTextMarkdown", "Example output (markdown)", asText(r.exampleOutputTextMarkdown), true, true),
         field("exampleOutputJSON", "Example output (JSON)", asText(r.exampleOutputJSON), true),
         field("exampleJinjaVars", "Test data", asText(r.exampleJinjaVars), true),
         field("inputParameters", "Input parameters", asText(r.inputParameters), true),
@@ -105,7 +105,7 @@
       fields: present([
         field("script", "Script payload", asText(r.script), true),
         field("outputTemplateText", "Output template", asText(r.outputTemplateText), true),
-        field("outputTemplateMarkdown", "Output template (markdown)", asText(r.outputTemplateMarkdown), true),
+        field("outputTemplateMarkdown", "Output template (markdown)", asText(r.outputTemplateMarkdown), true, true),
         field("outputTemplateJSON", "Output template (JSON)", asText(r.outputTemplateJSON), true),
         field("outputStatusTemplate", "Status template", asText(r.outputStatusTemplate), true),
         field("exampleJinjaVars", "Test data", asText(r.exampleJinjaVars), true),
@@ -148,7 +148,7 @@
     return {
       id: iriOf(r), kind: "profile", name: r.name || "(unnamed)",
       subtitle: "", tags: r.recordTags || [],
-      fields: present([field("description", "Description", asText(r.description), true)]),
+      fields: present([field("description", "Description", asText(r.description), true, true)]),
     };
   }
   var BUILDERS = { source: sourceNode, template: templateNode, action: actionNode, profile: profileNode, step: stepNode };
@@ -607,11 +607,61 @@
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
   }
 
+  // ---- markdown ------------------------------------------------------------------------------
+  // Record descriptions and the markdown output fields are authored as markdown. This renders
+  // a safe subset: everything is HTML-escaped FIRST, so the source text can never inject
+  // markup, and only then headings, paragraphs, lists, blockquotes, rules, fenced and inline
+  // code, bold, italics and links are applied. Pure string in, string out, so jest exercises it.
+  function escHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function mdInline(s) {
+    var codes = [];
+    s = s.replace(/`([^`]+)`/g, function (_, c) { codes.push("<code>" + c + "</code>"); return "\u0000" + (codes.length - 1) + "\u0000"; });
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/__([^_]+)__/g, "<b>$1</b>");
+    s = s.replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>").replace(/(^|[\s(])_([^_\s][^_]*)_/g, "$1<i>$2</i>");
+    s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    return s.replace(/\u0000(\d+)\u0000/g, function (_, i) { return codes[Number(i)]; });
+  }
+  function md(src) {
+    if (typeof src !== "string" || !src.trim()) return "";
+    var lines = escHtml(src).replace(/\r\n?/g, "\n").split("\n");
+    var out = [], para = [], quote = [], list = null, code = null;
+    function flushPara() { if (para.length) { out.push("<p>" + para.join("<br/>") + "</p>"); para = []; } }
+    function flushQuote() { if (quote.length) { out.push("<blockquote><p>" + quote.join("<br/>") + "</p></blockquote>"); quote = []; } }
+    function flushList() { if (list) { out.push("</" + list + ">"); list = null; } }
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i];
+      if (code != null) {                                   // inside a fenced block: raw, no inline rules
+        if (/^\s*```/.test(ln)) { out.push("<pre><code>" + code.join("\n") + "</code></pre>"); code = null; }
+        else code.push(ln);
+        continue;
+      }
+      var fence = /^\s*```\s*$/.exec(ln);
+      if (fence) { flushPara(); flushQuote(); flushList(); code = []; continue; }
+      if (!ln.trim()) { flushPara(); flushQuote(); flushList(); continue; }
+      var h = /^(#{1,6})\s+(.*)$/.exec(ln);
+      if (h) { flushPara(); flushQuote(); flushList(); out.push("<h" + h[1].length + ">" + mdInline(h[2]) + "</h" + h[1].length + ">"); continue; }
+      if (/^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(ln)) { flushPara(); flushQuote(); flushList(); out.push("<hr/>"); continue; }
+      var bq = /^\s*&gt;\s?(.*)$/.exec(ln);
+      if (bq) { flushPara(); flushList(); quote.push(mdInline(bq[1])); continue; }
+      var ul = /^\s*[-*]\s+(.*)$/.exec(ln);
+      if (ul) { flushPara(); flushQuote(); if (list !== "ul") { flushList(); out.push("<ul>"); list = "ul"; } out.push("<li>" + mdInline(ul[1]) + "</li>"); continue; }
+      var ol = /^\s*\d+[.)]\s+(.*)$/.exec(ln);
+      if (ol) { flushPara(); flushQuote(); if (list !== "ol") { flushList(); out.push("<ol>"); list = "ol"; } out.push("<li>" + mdInline(ol[1]) + "</li>"); continue; }
+      flushList(); flushQuote();
+      para.push(mdInline(ln));
+    }
+    if (code != null) out.push("<pre><code>" + code.join("\n") + "</code></pre>");
+    flushPara(); flushQuote(); flushList();
+    return out.join("");
+  }
+
   return {
     MODULES: MODULES, KINDS: KINDS, KIND_LABEL: KIND_LABEL,
     canDrag: canDrag, historyItems: historyItems,
     build: build, focusSet: focusSet, visibleIds: visibleIds,
-    dropPlan: dropPlan, formatTime: formatTime, ago: ago, freshness: freshness, FRESH_DAYS: FRESH_DAYS, WARM_DAYS: WARM_DAYS, STRIP_LEN: STRIP_LEN, WEEKS: WEEKS, iriOf: iriOf, toSeconds: ts,
+    dropPlan: dropPlan, formatTime: formatTime, ago: ago, freshness: freshness, FRESH_DAYS: FRESH_DAYS, WARM_DAYS: WARM_DAYS, STRIP_LEN: STRIP_LEN, WEEKS: WEEKS, iriOf: iriOf, toSeconds: ts, picklist: picklist, md: md,
     fieldsFor: function (kind, rec) { return BUILDERS[kind](rec || {}).fields; },
   };
 });

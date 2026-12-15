@@ -14,3 +14,4 @@ dom-both.html
 shot-*.png
 edge-*.log
 repro.js
+inspect_*.sh
